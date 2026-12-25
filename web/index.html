@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <meta name="description" content="తెలుగు పంచాంగం (Telugu Panchangam) — Precision offline-capable Drik Ganita & Amanta Telugu Panchangam, Muhurthams, Festivals, and Telangana & Andhra Pradesh Holidays powered by NASA JPL DE440s.">
+  <meta name="theme-color" content="#121830">
+
+  <!-- Open Graph / Social Preview -->
+  <meta property="og:site_name" content="lahari.org">
+  <meta property="og:title" content="తెలుగు పంచాంగం · Telugu Panchangam — lahari.org">
+  <meta property="og:description" content="Observatory-grade Drik Ganita Telugu Panchangam (1850–2149), Muhurthams, Dharmasindhu Festivals, and TG/AP Holidays for 39+ global cities — powered locally by NASA JPL DE440s.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lahari.org/panchangam/">
+  <meta property="og:image" content="https://lahari.org/og-preview.svg">
+
+  <!-- iOS PWA meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="తెలుగు పంచాంగం">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+
+  <title>తెలుగు పంచాంగం · Telugu Panchangam — lahari.org</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0C101B;
+      color: #FFF8E7;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    #boot-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      background: linear-gradient(135deg, #121830 0%, #28193B 52%, #53233A 100%);
+      transition: opacity 0.32s ease;
+    }
+    #boot-splash.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .emblem {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: #C6411A;
+      border: 2px solid rgba(245, 185, 66, 0.55);
+      box-shadow: 0 0 28px rgba(245, 185, 66, 0.28);
+      display: grid;
+      place-items: center;
+      font-size: 30px;
+      font-weight: 800;
+      color: #FFFFFF;
+      margin-bottom: 18px;
+    }
+    .title-te {
+      font-size: 26px;
+      font-weight: 800;
+      color: #FDE6A8;
+      line-height: 1.4;
+      margin: 0 0 4px;
+    }
+    .title-en {
+      font-size: 15px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.88);
+      margin: 0 0 10px;
+    }
+    .subtitle {
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.68);
+      max-width: 360px;
+      line-height: 1.5;
+      margin: 0 0 22px;
+    }
+    .spinner {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 3px solid rgba(245, 185, 66, 0.22);
+      border-top-color: #F5B942;
+      animation: spin 0.85s linear infinite;
+    }
+    .back-hub {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      z-index: 10000;
+      color: rgba(253, 230, 168, 0.85);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(253, 230, 168, 0.25);
+    }
+    .back-hub:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="boot-splash" role="status" aria-live="polite">
+    <a class="back-hub" href="/">← lahari.org</a>
+    <div class="emblem" aria-hidden="true">పం</div>
+    <h1 class="title-te">తెలుగు పంచాంగం</h1>
+    <p class="title-en">Telugu Panchangam · Drik Ganita (1850–2149)</p>
+    <p class="subtitle">Loading Web Application &amp; NASA JPL DE440s Planetary Ephemeris…</p>
+    <div class="spinner" aria-hidden="true"></div>
+  </div>
+
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var splash = document.getElementById('boot-splash');
+      if (splash) {
+        splash.classList.add('fade-out');
+        window.setTimeout(function () {
+          if (splash.parentNode) splash.parentNode.removeChild(splash);
+        }, 360);
+      }
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+  <script src="/assets/lahari-engage.js" defer></script>
+</body>
+</html>

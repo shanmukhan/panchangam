@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'ephemeris_engine.dart';
 import 'iau_models.dart';
@@ -36,8 +37,20 @@ class DE440sSpkEngine implements EphemerisEngine {
   static DE440sSpkEngine openSync(
     String bspFilePath, {
     String kernelSha256 = expectedDe440sSha256,
+  }) =>
+      _fromReader(SpkReader.openSync(bspFilePath), kernelSha256: kernelSha256);
+
+  /// Opens an in-memory DE440s `.bsp` byte buffer (Flutter Web / in-memory tests).
+  static DE440sSpkEngine openFromBytes(
+    Uint8List bspBytes, {
+    String kernelSha256 = expectedDe440sSha256,
+  }) =>
+      _fromReader(SpkReader.fromBytes(bspBytes), kernelSha256: kernelSha256);
+
+  static DE440sSpkEngine _fromReader(
+    SpkReader reader, {
+    required String kernelSha256,
   }) {
-    final reader = SpkReader.openSync(bspFilePath);
     // Keep a small 2-day safety margin inside SPK boundaries for light-time & speed diffs.
     final minJd = AstroMath.jdJ2000 + (reader.minTdbSeconds / AstroMath.secondsPerDay) + 0.05;
     final maxJd = AstroMath.jdJ2000 + (reader.maxTdbSeconds / AstroMath.secondsPerDay) - 0.05;

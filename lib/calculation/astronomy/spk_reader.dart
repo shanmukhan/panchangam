@@ -1,6 +1,7 @@
 import 'dart:collection';
-import 'dart:io';
 import 'dart:typed_data';
+
+import 'spk_byte_source.dart';
 
 /// 3D Cartesian position & velocity state vector in km and km/s (ICRS/BCRS).
 class CartesianState {
@@ -74,21 +75,18 @@ class SpkType2Segment {
 
 /// Pure-Dart random-access NAIF DAF / SPK Type-2 binary reader.
 ///
-/// Implements the public NASA/JPL NAIF DAF & SPK Type-2 specification:
-///   - Reads only segment directory headers at open (~2 KB).
-///   - Evaluates individual Chebyshev records via [RandomAccessFile] with a
-///     bounded in-memory LRU cache (~64 records ≈ 20 KB), never loading the
-///     32.7 MB `de440s.bsp` kernel into RAM (Spike 0 Gate G5).
+/// Works seamlessly across Native (`RandomAccessFile` via [openSync], keeping
+/// RAM footprint ~20 KB) and Flutter Web ([fromBytes] over [Uint8List]).
 class SpkReader {
   SpkReader._(
-    this._raf,
+    this._source,
     this._endian,
     this._segments,
     this._minTdbSec,
     this._maxTdbSec,
   );
 
-  final RandomAccessFile _raf;
+  final SpkByteSource _source;
   final Endian _endian;
   final Map<(int, int), SpkType2Segment> _segments;
   final double _minTdbSec;
@@ -109,19 +107,19 @@ class SpkReader {
   /// Latest TDB seconds past J2000.0 covered across Sun/EMB/Earth/Moon segments.
   double get maxTdbSeconds => _maxTdbSec;
 
-  /// Opens a local `.bsp` SPK file for synchronous random-access reads.
-  static SpkReader openSync(String filePath) {
-    final file = File(filePath);
-    if (!file.existsSync()) {
-      throw FileSystemException('SPK kernel not found', filePath);
-    }
-    final raf = file.openSync(mode: FileMode.read);
+  /// Opens a local `.bsp` SPK file for synchronous random-access reads (`dart:io`).
+  static SpkReader openSync(String filePath) =>
+      fromByteSource(openFileSpkByteSource(filePath));
+
+  /// Opens an in-memory `.bsp` SPK byte buffer (Flutter Web / tests).
+  static SpkReader fromBytes(Uint8List bytes) =>
+      fromByteSource(InMemorySpkByteSource(bytes));
+
+  /// Parses DAF/SPK segment directories from any [SpkByteSource].
+  static SpkReader fromByteSource(SpkByteSource source) {
     try {
       final header = Uint8List(1024);
-      final readBytes = raf.readIntoSync(header);
-      if (readBytes < 1024) {
-        throw const FormatException('Invalid DAF/SPK file: shorter than 1024 bytes.');
-      }
+      source.readIntoSync(0, header);
 
       final idWord = String.fromCharCodes(header.sublist(0, 8)).trim();
       if (!idWord.startsWith('DAF/SPK')) {
@@ -133,7 +131,7 @@ class SpkReader {
       final endian = switch (locFmt) {
         'LTL-IEEE' => Endian.little,
         'BIG-IEEE' => Endian.big,
-        _ => Endian.little, // Older DAF files default to host/little on modern systems.
+        _ => Endian.little,
       };
 
       final bd = ByteData.sublistView(header);
@@ -145,7 +143,6 @@ class SpkReader {
         throw FormatException('Unexpected SPK summary format ND=$nd, NI=$ni (expected 2, 6).');
       }
 
-      // Summary size in 8-byte double words: ND + ceil(NI / 2) = 2 + 3 = 5 words = 40 bytes.
       final summaryBytes = (nd + ((ni + 1) ~/ 2)) * 8;
       final segments = <(int, int), SpkType2Segment>{};
 
@@ -154,9 +151,7 @@ class SpkReader {
       final footerBuf = Uint8List(32);
 
       while (recordNum > 0) {
-        raf.setPositionSync((recordNum - 1) * 1024);
-        final n = raf.readIntoSync(recBuf);
-        if (n < 1024) break;
+        source.readIntoSync((recordNum - 1) * 1024, recBuf);
         final rbd = ByteData.sublistView(recBuf);
         final nextRec = rbd.getFloat64(0, endian).round();
         final nsum = rbd.getFloat64(16, endian).round();
@@ -175,10 +170,8 @@ class SpkReader {
 
           if (dataType != 2) continue;
 
-          // Read the 4-double Type-2 directory footer at the end of the segment.
           final footerOffsetBytes = (endWord - 4) * 8;
-          raf.setPositionSync(footerOffsetBytes);
-          raf.readIntoSync(footerBuf);
+          source.readIntoSync(footerOffsetBytes, footerBuf);
           final fbd = ByteData.sublistView(footerBuf);
           final initSec = fbd.getFloat64(0, endian);
           final intlenSec = fbd.getFloat64(8, endian);
@@ -205,8 +198,6 @@ class SpkReader {
         recordNum = nextRec;
       }
 
-      // Compute shared coverage bounds across the 4 required Panchangam segments:
-      // Sun (10 wrt 0), EMB (3 wrt 0), Earth (399 wrt 3), Moon (301 wrt 3).
       const requiredKeys = <(int, int)>[(10, 0), (3, 0), (399, 3), (301, 3)];
       var minSec = double.negativeInfinity;
       var maxSec = double.infinity;
@@ -219,9 +210,9 @@ class SpkReader {
         if (seg.endSec < maxSec) maxSec = seg.endSec;
       }
 
-      return SpkReader._(raf, endian, segments, minSec, maxSec);
+      return SpkReader._(source, endian, segments, minSec, maxSec);
     } catch (_) {
-      raf.closeSync();
+      source.closeSync();
       rethrow;
     }
   }
@@ -243,7 +234,6 @@ class SpkReader {
     final tau = (tdbSec - mid) / radius;
     final n = seg.coeffCount;
 
-    // Chebyshev polynomials T_k(tau) and derivatives dT_k/dtau = 2 T_{k-1} + 2*tau*T'_{k-1} - T'_{k-2}.
     _tPoly[0] = 1.0;
     _tPoly[1] = tau;
     _dtPoly[0] = 0.0;
@@ -265,7 +255,6 @@ class SpkReader {
     final offY = 2 + n;
     final offZ = 2 + 2 * n;
 
-    // Sum from highest order down to 0 for best floating-point conditioning.
     for (var k = n - 1; k >= 0; k--) {
       final tk = _tPoly[k];
       final dtk = _dtPoly[k];
@@ -294,8 +283,7 @@ class SpkReader {
 
     final byteOffset = ((seg.startWord - 1) + idx * seg.rsize) * 8;
     final raw = Uint8List(seg.rsize * 8);
-    _raf.setPositionSync(byteOffset);
-    _raf.readIntoSync(raw);
+    _source.readIntoSync(byteOffset, raw);
 
     final bd = ByteData.sublistView(raw);
     final list = Float64List(seg.rsize);
@@ -312,6 +300,6 @@ class SpkReader {
 
   void close() {
     _recordCache.clear();
-    _raf.closeSync();
+    _source.closeSync();
   }
 }

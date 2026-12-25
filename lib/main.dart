@@ -42,9 +42,12 @@ class _PanchangamBootstrapAppState extends State<_PanchangamBootstrapApp> {
     setState(() => _error = null);
     try {
       tzdata.initializeTimeZones();
-      final spkPath = await EphemerisAssetLoader.ensureLocalDe440sPath();
+      final kernel = await EphemerisAssetLoader.loadKernel();
       final db = AppDatabase();
-      final worker = await CalculationIsolate.spawn(de440sPath: spkPath);
+      final worker = await CalculationIsolate.spawn(
+        de440sPath: kernel.filePath,
+        de440sBytes: kernel.bytes,
+      );
       final repo = PanchangamRepository(db: db, worker: worker);
       if (!mounted) {
         worker.dispose();

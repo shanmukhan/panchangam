@@ -18,8 +18,8 @@
 
 | Metric | Current Value |
 | :--- | :--- |
-| **Overall Project Maturity** | **Working End-to-End Offline App Built, Tested (29/29 PASS) & Release APK Verified (`94 MB`, 16 KB ELF PASS)** |
-| **Current Active Stage** | **Pre-Store Release Polish & Human Sign-Off (`DEC-01..06`, primary holiday PDFs, optional Play Asset Delivery & physical-device QA)** |
+| **Overall Project Maturity** | **Live on `https://lahari.org/panchangam/` + Offline Android Release APK Verified (`94 MB`, 16 KB ELF PASS) + 29/29 Tests PASS** |
+| **Current Active Stage** | **Deployed to Raspberry Pi (`lahari.org/panchangam/`) · Pre-Play-Store Sign-Off (`DEC-01..06`, primary holiday PDFs)** |
 | **Static Analysis & Tests** | **`dart analyze` = 0 issues · `flutter test` = 29/29 PASS · `lib/calculation/` 100% Pure Dart** |
 | **Spike 0 Gates (`G1–G7`)** | **7/7 PASS** (`G1 max 0.0022″`, `G2 max 0.016 s`, `G3 max 0.062 s`, `G4 2.6–3.0 µs`, `G5 8/8 .so 16 KB PASS`, `G6 PASS`, `G7 123 pkgs PASS`) |
 | **Google Play 16 KB ELF Mandate** | **VERIFIED PASS** — All 8 64-bit `.so` binaries in `app-release.apk` (including `libsqlite3.so` arm64-v8a & x86_64) are 16 KB aligned |
@@ -141,7 +141,7 @@ A complete end-to-end review across Revision 1 (`954c9d2`), Revision 2 (`docs/DE
 - [x] `P6-02` Responsive & accessibility overflow verification (`360×800 @ 1.3×`, `412×915`, `960×1024`) — `DONE`
 - [x] `P6-03` Automated release APK built (`app-release.apk`), `check_16kb_alignment.sh` **8/8 PASS**, `audit_licenses.py` **123/123 PASS** — `DONE`
 - [ ] `P6-04` Legal/counsel review (`DEC-06`) & primary holiday verification (`DEC-05` / `RG-03`) — `OPEN`
-- [ ] `P6-05` Finalize `BUILD_AND_RELEASE.md` & Play Store signing config — `NOT_STARTED`
+- [x] `P6-05` Web deployment automation (`deploy/deploy-web.sh` + `rpi-setup` `/panchangam/` vhost + `panchangam-install-web`) deployed & verified live at `https://lahari.org/panchangam/` (`2026-12-25`); production `README.md` updated *(Play Store AAB signing config remains pre-Play-Store)* — `DONE (WEB)`
 - [x] `P6-06` Full `dart analyze` (0 issues), `flutter test` (29/29 PASS) & `flutter build apk --release` verified — `DONE`
 
 ---
