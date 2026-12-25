@@ -1,0 +1,4 @@
+true - mean ayanamsa (arcsec):           mean=   1.045 std= 12.221 max|.|= 18.774
+JME sidereal(512) vs (trop - MEAN ayan):  mean=   1.045 std= 12.221 max|.|= 18.774
+JME sidereal(512) vs (trop - TRUE ayan):  mean=  -0.000 std=  0.000 max|.|=  0.000
+=> Sankramana shift if mean vs true ayanamsa is used: up to 7.6 minutes

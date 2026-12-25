@@ -54,3 +54,12 @@ key.properties
 *.db-wal
 *.sqlite
 *.sqlite3
+
+# Python dev-only oracle tooling
+venv/
+.venv/
+__pycache__/
+*.pyo
+
+# Large ephemeris kernels (downloaded/staged locally; never commit accidentally without explicit packaging review)
+*.bsp

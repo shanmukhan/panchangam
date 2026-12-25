@@ -1,0 +1,19 @@
+
+== Position error vs JPL DE440s, 1900-2100, n=1500 ==
+Sun apparent longitude             mean=   4.119 p95=   6.549 p99=   6.824 max=   7.096 arcsec
+Moon apparent longitude            mean=   0.169 p95=   0.351 p99=   0.434 max=   0.489 arcsec
+Tithi/Karana transition timing     mean=   8.216 p95=  13.994 p99=  14.765 max=  15.261 seconds
+
+== Delta T (s): JME vs Skyfield ==
+1950 JME 28.93 Skyfield 28.93
+2000 JME 63.83 Skyfield 63.83
+2026 JME 69.11 Skyfield 69.11
+2050 JME 93.0 Skyfield 71.44
+2100 JME 202.74 Skyfield 95.93
+
+== Ayanamsa (deg) ==
+LAHIRI         J2000=23.857092  2026-01-01=24.220326
+LAHIRI_ICRC    J2000=23.856910  2026-01-01=24.220143
+TRUE_CITRA     J2000=23.841358  2026-01-01=24.204283
+KRISHNAMURTI   J2000=23.775332  2026-01-01=24.138484
+RAMAN          J2000=22.412315  2026-01-01=22.775833

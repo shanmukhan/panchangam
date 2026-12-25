@@ -1,0 +1,7 @@
+jpl_open rc = 0 
+engine id after open = 1 (1=JPL) 
+JPL-mode Sun: mean=0.1465 max=0.3098 arcsec
+JPL-mode Moon: mean=0.1465 max=0.3073 arcsec
+JPL-mode moon call: 110.3 us
+JPL-mode sun call: 76.6 us
+de440s.bsp MB: 32.726016
