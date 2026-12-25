@@ -106,24 +106,57 @@ class PanchangamWorkerCore {
         config: config,
       );
       final majorFests = fests.where((f) => f.isMajor).toList();
+      final muhurthams = MuhurthamCalculator.computeForDay(
+        day: cur,
+        previousDaySunsetUtc: rawDays[i - 1].astronomy.sunset.utcDateTime,
+      );
+      MuhurthamWindow? varjyam;
+      for (final m in muhurthams) {
+        if (m.id.startsWith('varjyam')) {
+          varjyam = m;
+          break;
+        }
+      }
+      final tc = cur.teluguCalendar;
+      final primaryTithi = cur.tithis.isNotEmpty ? cur.tithis.first : null;
+      final primaryNak =
+          cur.nakshatras.isNotEmpty ? cur.nakshatras.first : null;
       final iso = cur.englishCalendar.isoDate;
       summaries.add(
         MonthlyDaySummary(
           date: DateTime.utc(year, month, i),
-          udayaTithiIndex: cur.teluguCalendar.udayaTithiIndex,
-          udayaTithiAbbrevTe: cur.teluguCalendar.udayaTithiAbbrevTe,
-          teluguMonthIndex: cur.teluguCalendar.teluguMonthIndex,
-          isAdhikaMasam: cur.teluguCalendar.isAdhikaMasam,
+          udayaTithiIndex: tc.udayaTithiIndex,
+          udayaTithiAbbrevTe: tc.udayaTithiAbbrevTe,
+          teluguMonthIndex: tc.teluguMonthIndex,
+          isAdhikaMasam: tc.isAdhikaMasam,
           isPournami: cur.isPournami,
           isAmavasya: cur.isAmavasya,
           hasSankramana: cur.hasSankramana,
           hasFestival: majorFests.isNotEmpty,
           hasNationalHoliday: nationalHolidayDates.contains(iso),
           hasStateHoliday: stateHolidayDates.contains(iso),
+          samvatsaraTe: tc.samvatsaraTe,
+          samvatsaraEn: tc.samvatsaraEn,
+          pakshaAbbrevTe: tc.paksha == 'SHUKLA' ? 'శు.' : 'బ.',
+          pakshaEn: tc.paksha == 'SHUKLA' ? 'Shukla' : 'Krishna',
+          udayaTithiTe: tc.udayaTithiTe,
+          udayaTithiEn: tc.udayaTithiEn,
+          udayaTithiEndUtc: primaryTithi?.endUtc,
+          udayaNakshatraTe: primaryNak?.nameTe ?? '',
+          udayaNakshatraEn: primaryNak?.nameEn ?? '',
+          udayaNakshatraEndUtc: primaryNak?.endUtc,
+          varjyamStartUtc: varjyam?.startUtc,
+          varjyamEndUtc: varjyam?.endUtc,
+          sunriseUtc: cur.astronomy.sunrise.utcDateTime,
+          sunsetUtc: cur.astronomy.sunset.utcDateTime,
+          sankramanaNameTe: cur.astronomy.sankramanaNameTe,
+          sankramanaNameEn: cur.astronomy.sankramanaNameEn,
           primaryFestivalTe:
               majorFests.isNotEmpty ? majorFests.first.nameTe : null,
           primaryFestivalEn:
               majorFests.isNotEmpty ? majorFests.first.nameEn : null,
+          allFestivalsTe: [for (final f in fests) f.nameTe],
+          allFestivalsEn: [for (final f in fests) f.nameEn],
         ),
       );
     }

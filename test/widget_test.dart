@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 
 import 'package:panchangam/app/app.dart';
 import 'package:panchangam/calculation/astronomy/calculation_isolate.dart';
+import 'package:panchangam/core/widgets/telugu_language_glyph.dart';
 import 'package:panchangam/data/database/app_database.dart';
 import 'package:panchangam/data/repositories/panchangam_repository.dart';
 import 'package:panchangam/features/panchangam/application/panchangam_providers.dart';
@@ -103,13 +105,91 @@ void main() {
     expect(find.textContaining('పరాభవ'), findsWidgets);
 
     // 1-tap language mode cycle: Both -> Telugu -> English.
+    expect(find.byType(TeluguLanguageGlyph), findsOneWidget);
+    expect(find.text('అ'), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('language_cycle_chip')));
     await waitForAsyncRender(tester);
     expect(find.text('తెలుగు'), findsOneWidget);
+    expect(find.text('నేఁడు'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('language_cycle_chip')));
     await waitForAsyncRender(tester);
     expect(find.text('EN'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Pure Telugu mode has zero English leakage across Home, Wall Calendar, Festivals & Settings, and page-edge scroll works',
+      (WidgetTester tester) async {
+    // Wide desktop viewport (1600x960) to verify 3-column Bento, Wall Calendar & page-edge scrolling
+    tester.view.physicalSize = const Size(1600, 960);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // Use 13 Oct 1985 (exact date from user screenshots with Amavasya, +1d spans & Muhurthams)
+    await tester.pumpWidget(
+      buildApp(initialDate: DateTime.utc(1985, 10, 13)),
+    );
+    await waitForAsyncRender(tester);
+
+    // Switch Both -> Pure Telugu
+    await tester.tap(find.byKey(const Key('language_cycle_chip')));
+    await waitForAsyncRender(tester);
+    expect(find.text('తెలుగు'), findsOneWidget);
+
+    // NavigationRail uses pure Telugu vocabulary ('నేఁడు' instead of 'ఈ రోజు')
+    expect(find.text('నేఁడు'), findsWidgets);
+    expect(find.text('ఈ రోజు'), findsNothing);
+    expect(find.textContaining('రోజు'), findsNothing);
+
+    // Verify zero English time/span leakage on Home screen in pure Telugu mode
+    expect(find.textContaining('From '), findsNothing);
+    expect(find.textContaining('(+1d)'), findsNothing);
+    expect(find.textContaining(' AM'), findsNothing);
+    expect(find.textContaining(' PM'), findsNothing);
+    expect(find.textContaining('నుండి'), findsWidgets);
+    expect(find.textContaining('(+1ది)'), findsWidgets);
+
+    // Test pointer mouse-wheel scrolling near the far right page edge (x = 1585)
+    final scrollableFinder = find.byType(Scrollable).first;
+    final scrollState = tester.state<ScrollableState>(scrollableFinder);
+    expect(scrollState.position.pixels, 0.0);
+
+    final testPointer = TestPointer(1, PointerDeviceKind.mouse);
+    testPointer.hover(const Offset(1585, 450));
+    await tester.sendEventToBinding(
+      testPointer.scroll(const Offset(0, 220)),
+    );
+    await tester.pumpAndSettle();
+    expect(scrollState.position.pixels, greaterThan(0.0));
+    expect(tester.takeException(), isNull);
+
+    // Switch to Wall Calendar ('క్యాలెండర్') and verify authentic printed-calendar cells & companion panels
+    await tester.tap(find.text('క్యాలెండర్'));
+    await waitForAsyncRender(tester);
+    expect(find.byKey(const Key('cal_day_1985_10_13')), findsOneWidget);
+    expect(find.textContaining('ఈ నెల పండుగలు & విశేషాలు'), findsOneWidget);
+    expect(find.textContaining('సూర్యోదయ – సూర్యాస్తమయ పట్టిక'), findsOneWidget);
+    expect(find.textContaining('వారపు రాహుకాలం'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Switch to Festivals ('పండుగలు') and verify pure Telugu date badges & kala-vyapti windows
+    await tester.tap(find.text('పండుగలు'));
+    await waitForAsyncRender(tester);
+    expect(find.textContaining('Sunrise (Udaya)'), findsNothing);
+    expect(find.textContaining('JAN'), findsNothing);
+    expect(find.textContaining('రోజు'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Switch to Settings ('సెట్టింగ్స్') and verify pure Telugu headings & options
+    await tester.tap(find.text('సెట్టింగ్స్'));
+    await waitForAsyncRender(tester);
+    expect(find.text('భాషా విధానం'), findsOneWidget);
+    expect(find.text('రెండూ'), findsOneWidget);
+    expect(find.text('ఆంగ్లం'), findsOneWidget);
+    expect(find.textContaining('Language Mode'), findsNothing);
+    expect(find.textContaining('Regional Holidays Scope'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Calendar grid, Festivals search, Settings & Debug Inspector flows work',

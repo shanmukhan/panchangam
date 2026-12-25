@@ -27,6 +27,11 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
 | **ISS-10** | Phase 4 Widget QA | Responsive Layout & Startup | HIGH | `RESOLVED` | `RenderFlex` overflows at `360dp @ 1.3×` text scale + eager `IndexedStack` mounting all 4 tabs on cold start |
 | **ISS-11** | Phase 6 Android | APK Packaging | MEDIUM | `RESOLVED` | Unconfigured `.bsp` compression and 16 KB JNI packaging flags in `android/app/build.gradle.kts` |
 | **ISS-12** | Web Deployment (`lahari.org`) | Drift / SQLite Wasm ABI | **CRITICAL** | **`RESOLVED`** | **`LinkError: import object field 'xFileSize64' is not a Function` on `https://lahari.org/panchangam/`** |
+| **ISS-13** | Production UI Polish | Responsive Scroll & Width | MEDIUM | `RESOLVED` | Page-edge mouse-wheel scrolling blocked & wide desktop margins wasted due to `ConstrainedBox` wrapping `ListView` |
+| **ISS-14** | Production UI Polish | Pure-Telugu (`తెలుగు`) Mode | HIGH | `RESOLVED` | English leakage (`From`, `AM/PM`, `+1d`, `11h 47m`, `JAN 2 Wed`, `Sunrise (Udaya)`, Settings, Astronomical card) & CJK `文A` icon |
+| **ISS-15** | Production UI Polish | Classical Telugu Diction | MEDIUM | `RESOLVED` | Loanword `రోజు` / `ఈ రోజు` replaced throughout codebase with pure Telugu `దినము` / `నేఁడు` |
+| **ISS-16** | Production UI Polish | Wall-Calendar Redesign | HIGH | `RESOLVED` | Tiny unreadable calendar cell text & empty box space replaced with authentic printed Telugu Wall-Calendar layout + companion panels |
+| **ISS-17** | Production UI Polish | Multi-Platform Branding | MEDIUM | `RESOLVED` | Default Flutter placeholder icons replaced with custom Surya-Chandra celestial emblem across Web, Android (adaptive), iOS & macOS |
 
 ---
 
@@ -145,3 +150,59 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
   2. Added versioned query parameters in `AppDatabase` (`sqlite3.wasm?v=3.5.2` and `drift_worker.js?v=2.36.0-r2`) in `lib/data/database/app_database.dart` so existing browser `SharedWorker` instances and HTTP/ServiceWorker caches immediately load the fixed worker & Wasm binary on refresh without requiring manual site-data clearing.
   3. Created `tools/verify_sqlite3_wasm.mjs` and wired it into `deploy/deploy-web.sh` to parse `.dart_tool/package_config.json`, verify all `@JSExport` symbols in `package:sqlite3`, and execute `new WebAssembly.Instance(...)` in Node V8 before every web build/deploy.
 - **Regression Guard:** `node tools/verify_sqlite3_wasm.mjs` (enforced automatically in `deploy/deploy-web.sh`).
+
+---
+
+### ISS-13 — Page-Edge Mouse-Wheel Scrolling Blocked & Excess Desktop Blank Margins
+- **Stage:** Post-Deployment UX Feedback (`https://lahari.org/panchangam/`, 2026-12-25)
+- **Symptom:** Mouse-wheel scrolling worked only when the cursor hovered inside the central content box (not near the left/right browser edges), the scrollbar floated away from the window edge, and wide desktop displays left large unused horizontal margins (`maxWidth: 1120px`).
+- **Root Cause:** `ListView` was nested inside `Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: 1120)))`, restricting pointer-scroll hit-testing and scrollbar placement to the inner constrained box.
+- **Fix:** Promoted `ListView` to full viewport width across Home, Calendar, Festivals, and Settings screens, applying dynamic responsive `EdgeInsets` padding (`basePad + max(0, (viewportWidth - maxContent) / 2)` with `maxContent = 1680–1720px`) and adding a 3-column Bento dashboard on wide desktop viewports (`>= 1260px`).
+- **Regression Guard:** Far-right page-edge pointer wheel scroll test (`Offset(1585, 450)`) in `test/widget_test.dart`.
+
+---
+
+### ISS-14 — English Text Leakage & CJK `文A` Glyph in Pure Telugu (`తెలుగు`) Mode
+- **Stage:** Post-Deployment Localization Audit (2026-12-25)
+- **Symptom:** Selecting pure `తెలుగు` mode still showed English strings in several places:
+  1. `'From 01:30 PM'` (`From`), `'AM'`/`'PM'`, `'(+1d)'`, `'15 Oct'`, and `'11h 47m'` in Anga, Muhurtham, and Sun/Moon cards.
+  2. Bilingual `'అమావాస్య · Amavasya'` pill in the Celestial Hero and English labels/values in the `ఖగోళ & గ్రెగోరియన్ వివరాలు` card.
+  3. `'JAN 2 Wed'` date badges and `'Sunrise (Udaya): 06:46 AM – 06:46 AM'` puja windows in the `పండుగలు` (Festivals) tab.
+  4. Bilingual/English headings and dropdown options in the `సెట్టింగ్స్` (Settings) tab.
+  5. Material `Icons.translate` displayed a Chinese/CJK character (`文A`) inside the language button.
+- **Fix:**
+  1. Upgraded `PanchangamFormatters` (`lib/core/utils/panchangam_formatters.dart`) to format pure-Telugu 5-kala time prefixes (`తె.`, `ఉ.`, `మ.`, `సా.`, `రా.`), day offsets (`+1ది` / `-1ది`), durations (`11 గం. 47 ని.`), and Telugu dates/months/weekdays.
+  2. Localized `'From ...'` → `'$startLabel నుండి'`, Hero pills, Astronomical Overview & Debug Inspector, Festivals date badges (`జన 2 బుధ`), *Kala-vyapti* labels & Telugu *Nirnaya* explanations (`nirnayaExplanationTe`), and 100% of Settings & Location Picker strings.
+  3. Created `TeluguLanguageGlyph` (`lib/core/widgets/telugu_language_glyph.dart`) rendering a bold Telugu **`అ`** badge in place of `Icons.translate`.
+- **Regression Guard:** Pure-Telugu zero-leakage suite across Home, Calendar, Festivals, and Settings in `test/widget_test.dart`.
+
+---
+
+### ISS-15 — Classical Telugu Vocabulary (`దినము` & `నేఁడు` Replacing `రోజు` & `ఈ రోజు`)
+- **Stage:** Post-Deployment Localization Refinement (2026-12-25)
+- **Symptom:** UI labels and festival descriptions used the colloquial loanword `రోజు` (`ఈ రోజు`, `మొదటి రోజు`, `ఈ రోజు లేదు`).
+- **Fix:** Replaced `ఈ రోజు` with classical Telugu **`నేఁడు`** in navigation and the header Today jump button, replaced all occurrences of `రోజు`/`రోజుల` with **`దినము`**/**`దినముల`** across formatters, tooltips, and festival descriptions (`0` occurrences of `రోజు` remaining in `lib/`), and used **`+1ది`** for next-day spans.
+- **Regression Guard:** `expect(find.text('నేఁడు'), findsWidgets)` and `expect(find.textContaining('రోజు'), findsNothing)` in `test/widget_test.dart`.
+
+---
+
+### ISS-16 — Calendar Grid Tiny Fonts & Redesign to Authentic Printed Telugu Wall Calendar
+- **Stage:** Post-Deployment Calendar UX Redesign (2026-12-25)
+- **Symptom:** Desktop calendar cells rendered tiny `9.5px` abbreviated Tithi labels floating in mostly empty white boxes.
+- **Fix:** Enriched `MonthlyDaySummary` in `panchangam_worker_core.dart` (full Udaya Tithi + end time, Udaya Nakshatram + end time, daily Varjyam window, Sunrise/Sunset, Masam transition tags, all daily festivals) and redesigned `CalendarScreen` (`lib/features/calendar/presentation/calendar_screen.dart`) after traditional printed Telugu Panchangam wall calendars:
+  - Maroon-gold monthly header banner with Samvatsaram and Telugu Masam span (`... నుండి ... వరకు`).
+  - Rich wall-calendar day cells with bold `25px` red (Sunday/festival/holiday) and navy weekday numbers, Telugu Masam start badges (`భాద్ర`, `ఆశ్వ`, `కార్తీక`), Pournami/Amavasya discs, crisp Tithi + end time, Nakshatram + end time, and festival highlight pill or Varjyam window (`వ. ...` / `వర్జ్యము లేదు`).
+  - Companion panels beside/below the grid: Monthly Festivals & Notable Days (`ఈ నెల పండుగలు & విశేషాలు`), 1st/11th/21st/End Sunrise–Sunset Reference Table (`సూర్యోదయ – సూర్యాస్తమయ పట్టిక`), and Weekly Rahu Kalam Guide (`వారపు రాహుకాలం సూచిక`).
+- **Regression Guard:** Responsive desktop (`1600×960`), mobile (`412×915`), and `360×800 @ 1.3×` widget tests in `test/widget_test.dart`.
+
+---
+
+### ISS-17 — Custom Multi-Platform App Icon (Web, Android Adaptive, iOS, macOS & In-App)
+- **Stage:** Post-Deployment Branding & Packaging (2026-12-25)
+- **Symptom:** Web (`favicon.png`, PWA icons) and mobile/desktop targets still carried default Flutter placeholder icons and a plain `'పం'` text circle in `NavigationRail` / boot splash.
+- **Fix:** Designed a custom royal-indigo, kumkuma-crimson, and antique-gold Surya-Chandra + 8-star ecliptic medallion master artwork and added reproducible generator `tools/generate_app_icons.py` producing:
+  - In-app emblem `assets/icon/app_icon.png` (`512×512`, wired into `NavigationRail`).
+  - Web `web/favicon.png` (`64×64`), `Icon-192/512.png`, `Icon-maskable-192/512.png`, and `web/index.html` boot-splash medallion (`?v=2` cache-busted).
+  - Android legacy + round mipmaps (`mdpi`..`xxxhdpi`) **and** Android 8+ API 26 Adaptive Icons (`mipmap-anydpi-v26/ic_launcher.xml` + `drawable-*/ic_launcher_foreground.png` + `#151B2F` `@color/ic_launcher_background`).
+  - All 15 iOS `AppIcon.appiconset` opaque RGB PNGs and all 7 macOS Big Sur+ squircle `AppIcon.appiconset` PNGs.
+- **Regression Guard:** `python3 tools/generate_app_icons.py` + `flutter build web` & `flutter build apk --release`.

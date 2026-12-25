@@ -113,10 +113,10 @@ class _LocationPickerSheetState extends ConsumerState<LocationPickerSheet> {
     }
   }
 
-  Future<void> _openAddCustomDialog() async {
+  Future<void> _openAddCustomDialog(bool pureTe) async {
     final added = await showDialog<GeoLocation>(
       context: context,
-      builder: (_) => const _AddCustomLocationDialog(),
+      builder: (_) => _AddCustomLocationDialog(pureTe: pureTe),
     );
     if (added != null) {
       ref.invalidate(locationsProvider);
@@ -169,7 +169,9 @@ class _LocationPickerSheetState extends ConsumerState<LocationPickerSheet> {
                     ),
                   ),
                   FilledButton.tonalIcon(
-                    onPressed: _openAddCustomDialog,
+                    onPressed: () => _openAddCustomDialog(
+                      mode == LanguageDisplayMode.telugu,
+                    ),
                     icon: const Icon(Icons.add_location_alt_outlined, size: 18),
                     label: Text(
                       mode == LanguageDisplayMode.telugu ? 'కొత్తది' : 'Custom',
@@ -405,7 +407,9 @@ class _LocationPickerSheetState extends ConsumerState<LocationPickerSheet> {
 }
 
 class _AddCustomLocationDialog extends ConsumerStatefulWidget {
-  const _AddCustomLocationDialog();
+  const _AddCustomLocationDialog({this.pureTe = false});
+
+  final bool pureTe;
 
   @override
   ConsumerState<_AddCustomLocationDialog> createState() =>
@@ -468,8 +472,9 @@ class _AddCustomLocationDialogState
 
   @override
   Widget build(BuildContext context) {
+    final te = widget.pureTe;
     return AlertDialog(
-      title: const Text('Add Custom Location'),
+      title: Text(te ? 'కొత్త ప్రాంతాన్ని జోడించండి' : 'Add Custom Location'),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -478,17 +483,27 @@ class _AddCustomLocationDialogState
             children: [
               TextFormField(
                 controller: _nameEn,
-                decoration: const InputDecoration(labelText: 'City Name (English) *'),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                decoration: InputDecoration(
+                  labelText:
+                      te ? 'నగరం పేరు (ఆంగ్లం / తెలుగు) *' : 'City Name (English) *',
+                ),
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? (te ? 'తప్పనిసరి' : 'Required')
+                    : null,
               ),
               TextFormField(
                 controller: _nameTe,
-                decoration: const InputDecoration(labelText: 'నగరం పేరు (Telugu, optional)'),
+                decoration: InputDecoration(
+                  labelText: te
+                      ? 'నగరం పేరు (తెలుగులో)'
+                      : 'నగరం పేరు (Telugu, optional)',
+                ),
               ),
               TextFormField(
                 controller: _stateEn,
-                decoration: const InputDecoration(labelText: 'State / Region'),
+                decoration: InputDecoration(
+                  labelText: te ? 'రాష్ట్రం / ప్రాంతం' : 'State / Region',
+                ),
               ),
               Row(
                 children: [
@@ -499,7 +514,9 @@ class _AddCustomLocationDialogState
                         signed: true,
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(labelText: 'Latitude *'),
+                      decoration: InputDecoration(
+                        labelText: te ? 'అక్షాంశం (Lat) *' : 'Latitude *',
+                      ),
                       validator: (v) {
                         final n = double.tryParse(v ?? '');
                         if (n == null || n < -89.9 || n > 89.9) {
@@ -517,7 +534,9 @@ class _AddCustomLocationDialogState
                         signed: true,
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(labelText: 'Longitude *'),
+                      decoration: InputDecoration(
+                        labelText: te ? 'రేఖాంశం (Lon) *' : 'Longitude *',
+                      ),
                       validator: (v) {
                         final n = double.tryParse(v ?? '');
                         if (n == null || n < -180.0 || n > 180.0) {
@@ -531,13 +550,18 @@ class _AddCustomLocationDialogState
               ),
               TextFormField(
                 controller: _elev,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Elevation (meters)'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: te ? 'సముద్రమట్ట ఎత్తు (మీటర్లు)' : 'Elevation (meters)',
+                ),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _tzId,
-                decoration: const InputDecoration(labelText: 'IANA Timezone'),
+                decoration: InputDecoration(
+                  labelText: te ? 'సమయ మండలి (Timezone)' : 'IANA Timezone',
+                ),
                 items: [
                   for (final z in _commonTimezones)
                     DropdownMenuItem(value: z, child: Text(z)),
@@ -553,11 +577,11 @@ class _AddCustomLocationDialogState
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(te ? 'రద్దు' : 'Cancel'),
         ),
         FilledButton(
           onPressed: _submit,
-          child: const Text('Save'),
+          child: Text(te ? 'భద్రపరచండి' : 'Save'),
         ),
       ],
     );

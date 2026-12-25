@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,14 +7,29 @@ import '../../../calculation/astronomy/ayanamsa_spec.dart';
 import '../../../calculation/astronomy/de440s_engine.dart';
 import '../../../calculation/astronomy/horizon_solver.dart';
 import '../../../core/utils/panchangam_formatters.dart';
+import '../../../core/widgets/telugu_language_glyph.dart';
 import '../../../domain/entities/convention_registry.dart';
 import '../../debug_inspector/presentation/debug_inspector_screen.dart';
 import '../../location/presentation/location_picker_sheet.dart';
 import '../../panchangam/application/panchangam_providers.dart';
 
-/// Settings, Astronomical Convention Registry & NAIF DE440s Licenses ("Settings" tab).
+/// Settings, Astronomical Convention Registry & NAIF DE440s Licenses ("సెట్టింగ్స్ / Settings" tab).
+///
+/// Full-bleed edge-to-edge scrolling + 100% pure Telugu localization when
+/// `LanguageDisplayMode.telugu` is active + Telugu `'అ'` glyph instead of CJK `文A`.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  static EdgeInsets _responsivePagePadding(double viewportWidth) {
+    const maxContent = 1360.0;
+    final basePad = viewportWidth >= 1200
+        ? 28.0
+        : viewportWidth >= 760
+            ? 20.0
+            : 14.0;
+    final extra = math.max(0.0, (viewportWidth - maxContent) / 2.0);
+    return EdgeInsets.fromLTRB(basePad + extra, 12, basePad + extra, 32);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -20,19 +37,21 @@ class SettingsScreen extends ConsumerWidget {
     final loc = ref.watch(activeLocationProvider).value;
     final cs = Theme.of(context).colorScheme;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 960),
-        child: prefsAsync.when(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final pad = _responsivePagePadding(constraints.maxWidth);
+
+        return prefsAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Error loading settings: $e')),
           data: (prefs) {
             final mode = prefs.languageMode;
+            final pureTe = mode == LanguageDisplayMode.telugu;
             final cfg = prefs.calculationConfig;
             final notifier = ref.read(preferencesProvider.notifier);
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              padding: pad,
               children: [
                 Text(
                   PanchangamFormatters.primaryText(
@@ -54,23 +73,32 @@ class SettingsScreen extends ConsumerWidget {
                   child: Column(
                     children: [
                       ListTile(
-                        leading: const Icon(Icons.translate_rounded),
-                        title: const Text('Language Mode · భాష'),
+                        leading: TeluguLanguageGlyph(
+                          size: 24,
+                          color: cs.primary,
+                        ),
+                        title: Text(
+                          PanchangamFormatters.inlineText(
+                            'భాషా విధానం',
+                            'Language Mode',
+                            mode,
+                          ),
+                        ),
                         subtitle: Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: SegmentedButton<LanguageDisplayMode>(
-                            segments: const [
+                            segments: [
                               ButtonSegment(
                                 value: LanguageDisplayMode.bilingual,
-                                label: Text('Both'),
+                                label: Text(pureTe ? 'రెండూ' : 'Both'),
                               ),
-                              ButtonSegment(
+                              const ButtonSegment(
                                 value: LanguageDisplayMode.telugu,
                                 label: Text('తెలుగు'),
                               ),
                               ButtonSegment(
                                 value: LanguageDisplayMode.english,
-                                label: Text('English'),
+                                label: Text(pureTe ? 'ఆంగ్లం' : 'English'),
                               ),
                             ],
                             selected: {prefs.languageMode},
@@ -83,14 +111,29 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.brightness_6_rounded),
-                        title: const Text('Theme · థీమ్'),
+                        title: Text(
+                          PanchangamFormatters.inlineText(
+                            'రూప వర్ణం',
+                            'Theme',
+                            mode,
+                          ),
+                        ),
                         subtitle: Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(value: 'SYSTEM', label: Text('System')),
-                              ButtonSegment(value: 'LIGHT', label: Text('Light')),
-                              ButtonSegment(value: 'DARK', label: Text('Dark')),
+                            segments: [
+                              ButtonSegment(
+                                value: 'SYSTEM',
+                                label: Text(pureTe ? 'వ్యవస్థ' : 'System'),
+                              ),
+                              ButtonSegment(
+                                value: 'LIGHT',
+                                label: Text(pureTe ? 'వెలుగు' : 'Light'),
+                              ),
+                              ButtonSegment(
+                                value: 'DARK',
+                                label: Text(pureTe ? 'చీకటి' : 'Dark'),
+                              ),
                             ],
                             selected: {prefs.themeMode},
                             onSelectionChanged: (s) => notifier.updatePrefs(
@@ -102,8 +145,16 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       SwitchListTile(
                         secondary: const Icon(Icons.access_time_rounded),
-                        title: const Text('24-Hour Time Format'),
-                        subtitle: const Text('Use 14:30 instead of 02:30 PM'),
+                        title: Text(
+                          pureTe
+                              ? '24-గంటల సమయ విధానం'
+                              : '24-Hour Time Format',
+                        ),
+                        subtitle: Text(
+                          pureTe
+                              ? 'మ. 02:30 కు బదులుగా 14:30 చూపుతుంది'
+                              : 'Use 14:30 instead of 02:30 PM',
+                        ),
                         value: prefs.use24hFormat,
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(use24hFormat: v),
@@ -112,11 +163,19 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.location_on_outlined),
-                        title: const Text('Active Location · ప్రాంతం'),
+                        title: Text(
+                          PanchangamFormatters.inlineText(
+                            'ఎంచుకున్న ప్రాంతం',
+                            'Active Location',
+                            mode,
+                          ),
+                        ),
                         subtitle: Text(
                           loc == null
-                              ? 'Hyderabad'
-                              : '${loc.cityNameTe} · ${loc.cityNameEn} (${loc.timezoneId})',
+                              ? (pureTe ? 'హైదరాబాద్' : 'Hyderabad')
+                              : pureTe
+                                  ? '${loc.cityNameTe} (${loc.stateRegionTe})'
+                                  : '${loc.cityNameTe} · ${loc.cityNameEn} (${loc.timezoneId})',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => showLocationPickerSheet(context),
@@ -124,10 +183,12 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       _DropdownTile<StateHolidayScope>(
                         icon: Icons.account_balance_outlined,
-                        title: 'Regional Holidays Scope',
+                        title: pureTe
+                            ? 'రాష్ట్ర ప్రభుత్వ సెలవుల పరిధి'
+                            : 'Regional Holidays Scope',
                         value: prefs.stateHolidayScope,
                         items: StateHolidayScope.values,
-                        labelBuilder: (v) => v.labelEn,
+                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(stateHolidayScope: v),
                         ),
@@ -153,7 +214,9 @@ class SettingsScreen extends ConsumerWidget {
                           calculationConfig: const CalculationConfig(),
                         ),
                       ),
-                      child: const Text('Reset Defaults'),
+                      child: Text(
+                        pureTe ? 'మూల అమరికలు' : 'Reset Defaults',
+                      ),
                     ),
                   ],
                 ),
@@ -162,10 +225,15 @@ class SettingsScreen extends ConsumerWidget {
                     children: [
                       _DropdownTile<AyanamsaSpec>(
                         icon: Icons.explore_outlined,
-                        title: 'Ayanamsa · అయనాంశం',
+                        title: PanchangamFormatters.inlineText(
+                          'అయనాంశం',
+                          'Ayanamsa',
+                          mode,
+                        ),
                         value: cfg.ayanamsaSpec,
                         items: AyanamsaSpec.all,
-                        labelBuilder: (v) => v.displayNameEn,
+                        labelBuilder: (v) =>
+                            pureTe ? v.displayNameTe : v.displayNameEn,
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(
                             calculationConfig:
@@ -176,18 +244,24 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       _DropdownTile<SunriseConvention>(
                         icon: Icons.wb_twilight_rounded,
-                        title: 'Sunrise Convention',
+                        title: pureTe
+                            ? 'సూర్యోదయ గణన సంప్రదాయం'
+                            : 'Sunrise Convention',
                         value: cfg.sunriseConvention,
                         items: SunriseConvention.values,
                         labelBuilder: (v) => switch (v) {
-                          SunriseConvention.upperLimbStd =>
-                            'Upper Limb Standard (−0°50′)',
-                          SunriseConvention.imdRashtriya47 =>
-                            'IMD Rashtriya Panchang (−0°47′)',
-                          SunriseConvention.centreRefracted =>
-                            'Disc Centre Refracted (−0°34′)',
-                          SunriseConvention.centreGeometric =>
-                            'Geometric Disc Centre (0°00′)',
+                          SunriseConvention.upperLimbStd => pureTe
+                              ? 'సూర్య బింబ పై అంచు ప్రామాణికం (−0°50′)'
+                              : 'Upper Limb Standard (−0°50′)',
+                          SunriseConvention.imdRashtriya47 => pureTe
+                              ? 'రాష్ట్రీయ పంచాంగ ప్రమాణం (−0°47′)'
+                              : 'IMD Rashtriya Panchang (−0°47′)',
+                          SunriseConvention.centreRefracted => pureTe
+                              ? 'సూర్య బింబ కేంద్రం — వక్రీభవనం (−0°34′)'
+                              : 'Disc Centre Refracted (−0°34′)',
+                          SunriseConvention.centreGeometric => pureTe
+                              ? 'సూర్య బింబ జ్యామితీయ కేంద్రం (0°00′)'
+                              : 'Geometric Disc Centre (0°00′)',
                         },
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(
@@ -199,9 +273,15 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       SwitchListTile(
                         secondary: const Icon(Icons.terrain_rounded),
-                        title: const Text('Apply Observer Elevation Dip'),
-                        subtitle: const Text(
-                          'Off matches standard almanac sea-level horizon',
+                        title: Text(
+                          pureTe
+                              ? 'పరిశీలకుని సముద్రమట్ట ఎత్తు సవరణ'
+                              : 'Apply Observer Elevation Dip',
+                        ),
+                        subtitle: Text(
+                          pureTe
+                              ? 'ఆఫ్ చేసినప్పుడు ప్రామాణిక పంచాంగ క్షితిజ సమాంతరానికి సరిపోలుతుంది'
+                              : 'Off matches standard almanac sea-level horizon',
                         ),
                         value: cfg.applyElevationDip,
                         onChanged: (v) => notifier.updatePrefs(
@@ -214,10 +294,12 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       _DropdownTile<DayLabelPolicy>(
                         icon: Icons.label_outline_rounded,
-                        title: 'Day Label Policy',
+                        title: pureTe
+                            ? 'దిన తిథి నిర్ణయ విధానం'
+                            : 'Day Label Policy',
                         value: cfg.dayLabelPolicy,
                         items: DayLabelPolicy.values,
-                        labelBuilder: (v) => v.labelEn,
+                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(
                             calculationConfig: c.calculationConfig
@@ -228,10 +310,12 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       _DropdownTile<FestivalTradition>(
                         icon: Icons.temple_hindu_outlined,
-                        title: 'Festival Sampradaya',
+                        title: pureTe
+                            ? 'పండుగల సంప్రదాయం'
+                            : 'Festival Sampradaya',
                         value: cfg.festivalTradition,
                         items: FestivalTradition.values,
-                        labelBuilder: (v) => v.labelEn,
+                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(
                             calculationConfig: c.calculationConfig
@@ -242,10 +326,12 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       _DropdownTile<SankrantiRulePack>(
                         icon: Icons.sunny,
-                        title: 'Makara Sankranti Rule',
+                        title: pureTe
+                            ? 'మకర సంక్రాంతి నిర్ణయ నియమం'
+                            : 'Makara Sankranti Rule',
                         value: cfg.sankrantiRulePack,
                         items: SankrantiRulePack.values,
-                        labelBuilder: (v) => v.labelEn,
+                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(
                             calculationConfig: c.calculationConfig
@@ -256,10 +342,10 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       _DropdownTile<AyanaScheme>(
                         icon: Icons.swap_vert_rounded,
-                        title: 'Ayana Scheme',
+                        title: pureTe ? 'అయన విధానం' : 'Ayana Scheme',
                         value: cfg.ayanaScheme,
                         items: AyanaScheme.values,
-                        labelBuilder: (v) => v.labelEn,
+                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(
                             calculationConfig:
@@ -270,10 +356,10 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       _DropdownTile<RuthuvuScheme>(
                         icon: Icons.eco_outlined,
-                        title: 'Ruthuvu (Season) Scheme',
+                        title: pureTe ? 'ఋతువు విధానం' : 'Ruthuvu (Season) Scheme',
                         value: cfg.ruthuvuScheme,
                         items: RuthuvuScheme.values,
-                        labelBuilder: (v) => v.labelEn,
+                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
                         onChanged: (v) => notifier.updatePrefs(
                           (c) => c.copyWith(
                             calculationConfig:
@@ -285,16 +371,27 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                const _SectionHeader('Developer & Provenance'),
+                _SectionHeader(
+                  pureTe
+                      ? 'సాంకేతిక తనిఖీ & ప్రమాణాలు'
+                      : 'Developer & Provenance',
+                ),
                 Card(
                   child: Column(
                     children: [
                       ListTile(
                         key: const Key('open_debug_inspector_tile'),
-                        leading: Icon(Icons.science_outlined, color: cs.primary),
-                        title: const Text('Astronomical Debug Inspector'),
-                        subtitle: const Text(
-                          'Inspect raw DE440s longitudes, ΔT, profileKey & horizon timestamps',
+                        leading:
+                            Icon(Icons.science_outlined, color: cs.primary),
+                        title: Text(
+                          pureTe
+                              ? 'ఖగోళ సాంకేతిక తనిఖీ (DE440s)'
+                              : 'Astronomical Debug Inspector',
+                        ),
+                        subtitle: Text(
+                          pureTe
+                              ? 'సూర్య చంద్ర రేఖాంశాలు, ΔT, ప్రొఫైల్ కీ & సూర్యోదయ సమయాల పరిశీలన'
+                              : 'Inspect raw DE440s longitudes, ΔT, profileKey & horizon timestamps',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () {
@@ -308,12 +405,18 @@ class SettingsScreen extends ConsumerWidget {
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.verified_user_outlined),
-                        title: const Text('Ephemeris & Open-Source Licenses'),
-                        subtitle: const Text(
-                          'NASA JPL NAIF DE440s acknowledgement & third-party licenses',
+                        title: Text(
+                          pureTe
+                              ? 'ఖగోళ మూలాలు & సాఫ్ట్‌వేర్ అనుమతులు'
+                              : 'Ephemeris & Open-Source Licenses',
+                        ),
+                        subtitle: Text(
+                          pureTe
+                              ? 'నాసా జె.పి.ఎల్ DE440s వివరాలు & ఓపెన్ సోర్స్ లైసెన్సులు'
+                              : 'NASA JPL NAIF DE440s acknowledgement & third-party licenses',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => _showAttributionDialog(context),
+                        onTap: () => _showAttributionDialog(context, pureTe),
                       ),
                     ],
                   ),
@@ -321,47 +424,59 @@ class SettingsScreen extends ConsumerWidget {
               ],
             );
           },
-        ),
-      ),
+        );
+      },
     );
   }
 
-  void _showAttributionDialog(BuildContext context) {
+  void _showAttributionDialog(BuildContext context, bool pureTe) {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Ephemeris & Open-Source Attributions'),
-        content: const SingleChildScrollView(
+        title: Text(
+          pureTe
+              ? 'ఖగోళ మూలాలు & అనుమతులు'
+              : 'Ephemeris & Open-Source Attributions',
+        ),
+        content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'NASA JPL Planetary & Lunar Ephemeris (DE440s)',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                pureTe
+                    ? 'నాసా జె.పి.ఎల్ గ్రహ-చంద్ర గణన పట్టిక (DE440s)'
+                    : 'NASA JPL Planetary & Lunar Ephemeris (DE440s)',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              SizedBox(height: 6),
+              const SizedBox(height: 6),
               Text(
-                'Planetary and lunar positions are computed offline directly from '
-                'the unmodified NASA Jet Propulsion Laboratory (JPL) NAIF DE440s '
-                'binary SPK kernel (Park et al., 2021, AJ 161:105; U.S. Government '
-                'public domain). Coverage: 1849–2150 CE.',
+                pureTe
+                    ? 'సూర్య చంద్రుల స్థానములు నాసా జెట్ ప్రొపల్షన్ లాబొరేటరీ (NASA JPL NAIF DE440s) వారి అసలు బైనరీ SPK కెర్నల్ ఆధారంగా ఆఫ్‌లైన్‌లో గణించబడుతున్నాయి (1849–2150 CE).'
+                    : 'Planetary and lunar positions are computed offline directly from '
+                        'the unmodified NASA Jet Propulsion Laboratory (JPL) NAIF DE440s '
+                        'binary SPK kernel (Park et al., 2021, AJ 161:105; U.S. Government '
+                        'public domain). Coverage: 1849–2150 CE.',
               ),
-              SizedBox(height: 8),
-              SelectableText(
+              const SizedBox(height: 8),
+              const SelectableText(
                 'SHA-256: ${DE440sSpkEngine.expectedDe440sSha256}',
                 style: TextStyle(fontFamily: 'monospace', fontSize: 11),
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               Text(
-                'Pure-Dart Astronomical Kernel',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                pureTe
+                    ? 'స్వచ్ఛమైన డార్ట్ ఖగోళ యంత్రం'
+                    : 'Pure-Dart Astronomical Kernel',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              SizedBox(height: 4),
+              const SizedBox(height: 4),
               Text(
-                'IAU 2006 Fukushima–Williams precession, IAU 2000B nutation, '
-                'relativistic aberration & solar deflection, and WGS-84 topocentric '
-                'horizon solvers — 100% permissive runtime dependencies (zero GPL/AGPL).',
+                pureTe
+                    ? 'IAU 2006 అయన చలనం, IAU 2000B అక్ష చలనం, సాపేక్షతా కాంతి వక్రీభవనం మరియు WGS-84 క్షితిజ గణనలతో నిర్మించబడింది.'
+                    : 'IAU 2006 Fukushima–Williams precession, IAU 2000B nutation, '
+                        'relativistic aberration & solar deflection, and WGS-84 topocentric '
+                        'horizon solvers — 100% permissive runtime dependencies (zero GPL/AGPL).',
               ),
             ],
           ),
@@ -379,11 +494,13 @@ class SettingsScreen extends ConsumerWidget {
                     'All runtime dependencies are BSD/MIT/Apache-2.0 licensed.',
               );
             },
-            child: const Text('View Package Licenses'),
+            child: Text(
+              pureTe ? 'ప్యాకేజీ లైసెన్సులు చూడండి' : 'View Package Licenses',
+            ),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
+            child: Text(pureTe ? 'మూసివేయండి' : 'Close'),
           ),
         ],
       ),
@@ -439,7 +556,8 @@ class _DropdownTile<T> extends StatelessWidget {
               Icon(icon, size: 18),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+                child:
+                    Text(title, style: Theme.of(context).textTheme.titleSmall),
               ),
             ],
           ),

@@ -1,13 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
 import '../../../domain/entities/convention_registry.dart';
+import '../../../domain/entities/panchangam_entities.dart';
 import '../../panchangam/application/panchangam_providers.dart';
 
-/// Festivals & Government Holidays Explorer ("Festivals" tab).
+/// Festivals & Government Holidays Explorer ("పండుగలు / Festivals" tab).
+///
+/// Full-bleed edge-to-edge scrolling + 100% pure Telugu words in Telugu mode
+/// (Telugu date badges `జన 2 బుధ`, Telugu *Kala-vyapti* labels, Telugu holiday chips).
 class FestivalsExplorerScreen extends ConsumerStatefulWidget {
   const FestivalsExplorerScreen({super.key});
 
@@ -50,6 +55,18 @@ class _FestivalsExplorerScreenState
     }
   }
 
+  static EdgeInsets _responsivePagePadding(double viewportWidth,
+      {double top = 8, double bottom = 28}) {
+    const maxContent = 1680.0;
+    final basePad = viewportWidth >= 1200
+        ? 28.0
+        : viewportWidth >= 760
+            ? 20.0
+            : 14.0;
+    final extra = math.max(0.0, (viewportWidth - maxContent) / 2.0);
+    return EdgeInsets.fromLTRB(basePad + extra, top, basePad + extra, bottom);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -57,14 +74,18 @@ class _FestivalsExplorerScreenState
     final mode = prefs?.languageMode ?? LanguageDisplayMode.bilingual;
     final use24h = prefs?.use24hFormat ?? false;
     final loc = ref.watch(activeLocationProvider).value;
+    final pureTe = mode == LanguageDisplayMode.telugu;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1080),
-        child: Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final headerPad = _responsivePagePadding(w, top: 12, bottom: 8);
+        final listPad = _responsivePagePadding(w, top: 4, bottom: 28);
+
+        return Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: headerPad,
               child: Column(
                 children: [
                   Row(
@@ -81,8 +102,8 @@ class _FestivalsExplorerScreenState
                       ),
                       IconButton.filledTonal(
                         visualDensity: VisualDensity.compact,
-                        onPressed: () =>
-                            setState(() => _year = (_year - 1).clamp(1850, 2149)),
+                        onPressed: () => setState(
+                            () => _year = (_year - 1).clamp(1850, 2149)),
                         icon: const Icon(Icons.chevron_left_rounded),
                       ),
                       Padding(
@@ -97,8 +118,8 @@ class _FestivalsExplorerScreenState
                       ),
                       IconButton.filledTonal(
                         visualDensity: VisualDensity.compact,
-                        onPressed: () =>
-                            setState(() => _year = (_year + 1).clamp(1850, 2149)),
+                        onPressed: () => setState(
+                            () => _year = (_year + 1).clamp(1850, 2149)),
                         icon: const Icon(Icons.chevron_right_rounded),
                       ),
                     ],
@@ -109,21 +130,14 @@ class _FestivalsExplorerScreenState
                       ButtonSegment<bool>(
                         value: false,
                         icon: const Icon(Icons.celebration_rounded, size: 17),
-                        label: Text(
-                          mode == LanguageDisplayMode.telugu
-                              ? 'పండుగలు'
-                              : 'Festivals',
-                        ),
+                        label: Text(pureTe ? 'పండుగలు' : 'Festivals'),
                       ),
                       ButtonSegment<bool>(
                         value: true,
                         icon: const Icon(Icons.account_balance_rounded,
                             size: 17),
-                        label: Text(
-                          mode == LanguageDisplayMode.telugu
-                              ? 'ప్రభుత్వ సెలవులు'
-                              : 'Govt Holidays',
-                        ),
+                        label:
+                            Text(pureTe ? 'ప్రభుత్వ సెలవులు' : 'Govt Holidays'),
                       ),
                     ],
                     selected: {_showHolidays},
@@ -137,8 +151,8 @@ class _FestivalsExplorerScreenState
                     onChanged: (v) =>
                         setState(() => _query = v.trim().toLowerCase()),
                     decoration: InputDecoration(
-                      hintText: mode == LanguageDisplayMode.telugu
-                          ? 'ఉగాది, దీపావళి, సంక్రాంతి వెతకండి...'
+                      hintText: pureTe
+                          ? 'ఉగాది, దీపావళి, సంక్రాంతి, బోనాలు వెతకండి...'
                           : 'Search Ugadi, Diwali, Sankranti, Bonalu...',
                       prefixIcon: const Icon(Icons.search_rounded),
                       suffixIcon: _query.isEmpty
@@ -164,8 +178,8 @@ class _FestivalsExplorerScreenState
                       alignment: Alignment.centerLeft,
                       child: FilterChip(
                         label: Text(
-                          mode == LanguageDisplayMode.telugu
-                              ? 'మాస వ్రతాలు (ఏకాదశి, ప్రదోషం, సంకష్టి)'
+                          pureTe
+                              ? 'మాస వ్రతాలు చేర్చండి (ఏకాదశి, ప్రదోషం, సంకష్టి)'
                               : 'Include Monthly Vratams (Ekadashi, Pradosham, Sankashti)',
                         ),
                         selected: _includeMonthlyVratams,
@@ -179,15 +193,15 @@ class _FestivalsExplorerScreenState
                       child: Row(
                         children: [
                           for (final opt in const [
-                            ('ALL', 'All'),
-                            ('NATIONAL', 'National'),
-                            ('CENTRAL', 'Central'),
-                            ('TG', 'Telangana (TG)'),
-                            ('AP', 'Andhra Pradesh (AP)'),
-                            ('BANK', 'Bank'),
+                            ('ALL', 'All', 'అన్నీ'),
+                            ('NATIONAL', 'National', 'జాతీయ'),
+                            ('CENTRAL', 'Central', 'కేంద్ర ప్రభుత్వ'),
+                            ('TG', 'Telangana (TG)', 'తెలంగాణ'),
+                            ('AP', 'Andhra Pradesh (AP)', 'ఆంధ్రప్రదేశ్'),
+                            ('BANK', 'Bank', 'బ్యాంకు'),
                           ]) ...[
                             ChoiceChip(
-                              label: Text(opt.$2),
+                              label: Text(pureTe ? opt.$3 : opt.$2),
                               selected: _holidayFilter == opt.$1,
                               onSelected: (_) =>
                                   setState(() => _holidayFilter = opt.$1),
@@ -207,6 +221,7 @@ class _FestivalsExplorerScreenState
                       filter: _holidayFilter,
                       query: _query,
                       mode: mode,
+                      padding: listPad,
                       onTapDate: _jumpToIsoDate,
                       cs: cs,
                     )
@@ -217,13 +232,14 @@ class _FestivalsExplorerScreenState
                       mode: mode,
                       timezoneId: loc?.timezoneId ?? 'Asia/Kolkata',
                       use24h: use24h,
+                      padding: listPad,
                       onTapDate: _jumpToIsoDate,
                       cs: cs,
                     ),
             ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -236,6 +252,7 @@ class _FestivalsList extends ConsumerWidget {
     required this.mode,
     required this.timezoneId,
     required this.use24h,
+    required this.padding,
     required this.onTapDate,
     required this.cs,
   });
@@ -246,36 +263,70 @@ class _FestivalsList extends ConsumerWidget {
   final LanguageDisplayMode mode;
   final String timezoneId;
   final bool use24h;
+  final EdgeInsets padding;
   final ValueChanged<String> onTapDate;
   final ColorScheme cs;
+
+  static String _formatPujaWindow(
+    FestivalOccurrence f, {
+    required String timezoneId,
+    required bool use24h,
+    required LanguageDisplayMode mode,
+  }) {
+    final label = PanchangamFormatters.primaryText(
+      f.pujaWindowLabelTe ?? 'పూజా సమయం',
+      f.pujaWindowLabelEn ?? 'Puja Window',
+      mode,
+    );
+    final start = PanchangamFormatters.formatTime(
+      f.pujaStartUtc!,
+      timezoneId: timezoneId,
+      use24h: use24h,
+      mode: mode,
+    );
+    final end = PanchangamFormatters.formatTime(
+      f.pujaEndUtc!,
+      timezoneId: timezoneId,
+      use24h: use24h,
+      mode: mode,
+    );
+    return start == end ? '$label: $start' : '$label: $start – $end';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(yearlyFestivalsProvider((year, includeMonthly)));
+    final pureTe = mode == LanguageDisplayMode.telugu;
+
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error computing festivals: $e')),
+      error: (e, _) => Center(
+        child: Text(
+          pureTe ? 'పండుగల గణనలో లోపం: $e' : 'Error computing festivals: $e',
+        ),
+      ),
       data: (all) {
         final filtered = all.where((f) {
           if (query.isEmpty) return true;
           return f.nameEn.toLowerCase().contains(query) ||
               f.nameTe.toLowerCase().contains(query) ||
               f.shortDescEn.toLowerCase().contains(query) ||
+              f.shortDescTe.toLowerCase().contains(query) ||
               f.observanceDateIso.contains(query);
         }).toList();
 
         if (filtered.isEmpty) {
           return Center(
             child: Text(
-              mode == LanguageDisplayMode.telugu
-                  ? 'సరిపోయే పండుగలు లేవు.'
+              pureTe
+                  ? '$year సంవత్సరమునకు సరిపోయే పండుగలు లేవు.'
                   : 'No matching festivals for $year.',
             ),
           );
         }
 
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+          padding: padding,
           itemCount: filtered.length,
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, idx) {
@@ -290,7 +341,7 @@ class _FestivalsList extends ConsumerWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _DateBadge(date: dt, accent: cs.primary),
+                      _DateBadge(date: dt, accent: cs.primary, mode: mode),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -314,9 +365,12 @@ class _FestivalsList extends ConsumerWidget {
                                 if (f.regionalApplicability == 'TELANGANA' ||
                                     f.regionalApplicability == 'ANDHRA_PRADESH')
                                   _BadgeChip(
-                                    label: f.regionalApplicability == 'TELANGANA'
-                                        ? 'Telangana'
-                                        : 'Andhra Pradesh',
+                                    label: f.regionalApplicability ==
+                                            'TELANGANA'
+                                        ? (pureTe ? 'తెలంగాణ' : 'Telangana')
+                                        : (pureTe
+                                            ? 'ఆంధ్రప్రదేశ్'
+                                            : 'Andhra Pradesh'),
                                     color: PanchangamTheme.stateIndigo,
                                   ),
                               ],
@@ -342,9 +396,12 @@ class _FestivalsList extends ConsumerWidget {
                                 f.pujaEndUtc != null) ...[
                               const SizedBox(height: 5),
                               Text(
-                                '${f.pujaWindowLabelEn ?? 'Puja'}: '
-                                '${PanchangamFormatters.formatTime(f.pujaStartUtc!, timezoneId: timezoneId, use24h: use24h)} – '
-                                '${PanchangamFormatters.formatTime(f.pujaEndUtc!, timezoneId: timezoneId, use24h: use24h)}',
+                                _formatPujaWindow(
+                                  f,
+                                  timezoneId: timezoneId,
+                                  use24h: use24h,
+                                  mode: mode,
+                                ),
                                 style: Theme.of(context)
                                     .textTheme
                                     .labelSmall
@@ -376,6 +433,7 @@ class _HolidaysList extends ConsumerWidget {
     required this.filter,
     required this.query,
     required this.mode,
+    required this.padding,
     required this.onTapDate,
     required this.cs,
   });
@@ -384,15 +442,22 @@ class _HolidaysList extends ConsumerWidget {
   final String filter;
   final String query;
   final LanguageDisplayMode mode;
+  final EdgeInsets padding;
   final ValueChanged<String> onTapDate;
   final ColorScheme cs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(yearlyHolidaysProvider(year));
+    final pureTe = mode == LanguageDisplayMode.telugu;
+
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error loading holidays: $e')),
+      error: (e, _) => Center(
+        child: Text(
+          pureTe ? 'సెలవుల జాబితా లోడ్ కాలేదు: $e' : 'Error loading holidays: $e',
+        ),
+      ),
       data: (all) {
         final filtered = all.where((h) {
           final matchCat = switch (filter) {
@@ -416,7 +481,9 @@ class _HolidaysList extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'No official government holiday notifications bundled for $year in this filter.',
+                pureTe
+                    ? '$year సంవత్సరమునకు ఈ విభాగంలో ప్రభుత్వ సెలవుల ప్రకటనలు లేవు.'
+                    : 'No official government holiday notifications bundled for $year in this filter.',
                 textAlign: TextAlign.center,
               ),
             ),
@@ -424,7 +491,7 @@ class _HolidaysList extends ConsumerWidget {
         }
 
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+          padding: padding,
           itemCount: filtered.length,
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, idx) {
@@ -433,6 +500,12 @@ class _HolidaysList extends ConsumerWidget {
             final accent = h.stateCode == null
                 ? PanchangamTheme.nationalGreen
                 : PanchangamTheme.stateIndigo;
+            final scopeLabel = switch (h.stateCode) {
+              'TG' => pureTe ? 'తెలంగాణ' : 'TG',
+              'AP' => pureTe ? 'ఆంధ్రప్రదేశ్' : 'AP',
+              _ => pureTe ? 'భారతదేశం' : 'INDIA',
+            };
+
             return Card(
               child: InkWell(
                 borderRadius: BorderRadius.circular(20),
@@ -442,7 +515,7 @@ class _HolidaysList extends ConsumerWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _DateBadge(date: dt, accent: accent),
+                      _DateBadge(date: dt, accent: accent, mode: mode),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -465,34 +538,42 @@ class _HolidaysList extends ConsumerWidget {
                               runSpacing: 4,
                               children: [
                                 _BadgeChip(
-                                  label: h.stateCode ?? 'INDIA',
+                                  label: scopeLabel,
                                   color: accent,
                                 ),
                                 _BadgeChip(
                                   label: h.verificationStatus ==
                                           'VERIFIED_PRIMARY'
-                                      ? 'Verified Primary'
-                                      : 'Pending Gazette',
+                                      ? (pureTe
+                                          ? 'ధృవీకరించబడింది'
+                                          : 'Verified Primary')
+                                      : (pureTe
+                                          ? 'గెజిట్ పెండింగ్'
+                                          : 'Pending Gazette'),
                                   color: h.verificationStatus ==
                                           'VERIFIED_PRIMARY'
                                       ? PanchangamTheme.auspiciousGreen
                                       : PanchangamTheme.cautionAmber,
                                 ),
                                 if (h.isMoonSightingDependent)
-                                  const _BadgeChip(
-                                    label: 'Moon Sighting',
+                                  _BadgeChip(
+                                    label: pureTe
+                                        ? 'చంద్ర దర్శనం ఆధారం'
+                                        : 'Moon Sighting',
                                     color: Colors.purple,
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              h.notificationSource,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(color: cs.onSurfaceVariant),
-                            ),
+                            if (!pureTe) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                h.notificationSource,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(color: cs.onSurfaceVariant),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -509,16 +590,26 @@ class _HolidaysList extends ConsumerWidget {
 }
 
 class _DateBadge extends StatelessWidget {
-  const _DateBadge({required this.date, required this.accent});
+  const _DateBadge({
+    required this.date,
+    required this.accent,
+    required this.mode,
+  });
 
   final DateTime date;
   final Color accent;
+  final LanguageDisplayMode mode;
 
   @override
   Widget build(BuildContext context) {
+    final monthLbl = mode == LanguageDisplayMode.english
+        ? PanchangamFormatters.shortMonthName(date.month, mode).toUpperCase()
+        : PanchangamFormatters.shortMonthName(date.month, mode);
+    final weekdayLbl = PanchangamFormatters.shortWeekdayName(date, mode);
+
     return Container(
-      width: 54,
-      padding: const EdgeInsets.symmetric(vertical: 7),
+      width: 58,
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(14),
@@ -527,7 +618,9 @@ class _DateBadge extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            DateFormat('MMM').format(date).toUpperCase(),
+            monthLbl,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
@@ -538,16 +631,19 @@ class _DateBadge extends StatelessWidget {
             '${date.day}',
             style: TextStyle(
               fontSize: 19,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w900,
               color: accent,
-              height: 1.1,
+              height: 1.12,
             ),
           ),
           Text(
-            DateFormat('EEE').format(date),
+            weekdayLbl,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 10,
-              color: accent.withValues(alpha: 0.85),
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: accent.withValues(alpha: 0.88),
             ),
           ),
         ],

@@ -340,6 +340,7 @@ class FestivalNirnayaEngine {
 
     var selected = false;
     var reason = '';
+    var reasonTe = '';
 
     if (sToday.matches) {
       bool hasTieNak(DailyPanchangam d) =>
@@ -350,9 +351,11 @@ class FestivalNirnayaEngine {
         if (rule.tieBreakerNakshatraIndex != null && hasTieNak(today) && !hasTieNak(prev)) {
           selected = true;
           reason = 'Ubhadina tie-break via Nakshatra yoga';
+          reasonTe = 'ఉభయదిన తిథి — నక్షత్ర యోగ ప్రమాణంతో నిర్ణయం';
         } else {
           selected = sToday.overlapMs > sPrev.overlapMs;
           reason = 'Ubhadina vyapti resolved to second day';
+          reasonTe = 'ఉభయదిన వ్యాప్తి — అధిక వ్యాప్తి గల రెండవ దినమున నిర్ణయం';
         }
       } else if (sNext.matches) {
         if (rule.tieBreakerNakshatraIndex != null && hasTieNak(next) && !hasTieNak(today)) {
@@ -360,14 +363,17 @@ class FestivalNirnayaEngine {
         } else {
           selected = sToday.overlapMs >= sNext.overlapMs;
           reason = 'Ubhadina vyapti resolved to first day';
+          reasonTe = 'ఉభయదిన వ్యాప్తి — మొదటి దినమున నిర్ణయం';
         }
       } else {
         selected = true;
         reason = '${rule.kalaVyapti.name.toUpperCase()} vyapti match';
+        reasonTe = '${_kalaLabelTe(rule.kalaVyapti)} వ్యాప్తి ప్రమాణం';
       }
     } else if (todayHasKshayaTarget && !sPrev.matches && !sNext.matches) {
       selected = true;
       reason = 'Kshaya Tithi fallback (wholly inside today\'s Savana day, e.g. Ugadi 2026)';
+      reasonTe = 'క్షయ తిథి నిర్ణయం (ఈ సావన దినమున అంతర్గత తిథి)';
     }
 
     if (!selected) return null;
@@ -385,6 +391,7 @@ class FestivalNirnayaEngine {
       isMajor: rule.isMajor,
       isBorderline: today.isBorderline,
       nirnayaExplanation: reason,
+      nirnayaExplanationTe: reasonTe,
       pujaWindowLabelEn: _kalaLabelEn(rule.kalaVyapti),
       pujaWindowLabelTe: _kalaLabelTe(rule.kalaVyapti),
       pujaStartUtc: win?.$1,
@@ -476,7 +483,7 @@ class FestivalNirnayaEngine {
           festivalCode: 'BHOGI',
           nameTe: 'భోగి',
           nameEn: 'Bhogi',
-          shortDescTe: 'సంక్రాంతి పండుగ మొదటి రోజు — భోగి మంటలు, భోగి పళ్ళు',
+          shortDescTe: 'సంక్రాంతి పండుగ మొదటి దినము — భోగి మంటలు, భోగి పళ్ళు',
           shortDescEn: 'First day of Sankranti harvest festival celebrated with Bhogi bonfires',
           observanceDateIso: today.englishCalendar.isoDate,
           category: 'SOLAR_FESTIVAL',
@@ -484,6 +491,7 @@ class FestivalNirnayaEngine {
           isMajor: true,
           isBorderline: false,
           nirnayaExplanation: 'Day preceding Makara Sankranti (${config.sankrantiRulePack.id})',
+          nirnayaExplanationTe: 'మకర సంక్రాంతికి ముందు దినము',
         ),
       ];
     }
@@ -501,6 +509,7 @@ class FestivalNirnayaEngine {
           isMajor: true,
           isBorderline: true, // Always note convention transparency on afternoon Sankramana
           nirnayaExplanation: 'Makara Sankramana rule pack: ${config.sankrantiRulePack.labelEn}',
+          nirnayaExplanationTe: config.sankrantiRulePack.labelTe,
         ),
       ];
     }
@@ -510,7 +519,7 @@ class FestivalNirnayaEngine {
           festivalCode: 'KANUMA',
           nameTe: 'కనుమ',
           nameEn: 'Kanuma',
-          shortDescTe: 'పశుపక్ష్యాదులను పూజించే సంక్రాంతి మూడవ రోజు',
+          shortDescTe: 'పశుపక్ష్యాదులను పూజించే సంక్రాంతి మూడవ దినము',
           shortDescEn: 'Third day of Sankranti honoring cattle and agricultural prosperity',
           observanceDateIso: today.englishCalendar.isoDate,
           category: 'SOLAR_FESTIVAL',
@@ -518,6 +527,7 @@ class FestivalNirnayaEngine {
           isMajor: true,
           isBorderline: false,
           nirnayaExplanation: 'Day following Makara Sankranti (${config.sankrantiRulePack.id})',
+          nirnayaExplanationTe: 'మకర సంక్రాంతి తర్వాతి దినము',
         ),
       ];
     }
@@ -651,7 +661,7 @@ class FestivalNirnayaEngine {
         festivalCode: 'ENGILI_POOLA_BATHUKAMMA',
         nameTe: 'ఎంగిలిపూల బతుకమ్మ · మహాలయ అమావాస్య',
         nameEn: 'Engili Poola Bathukamma · Mahalaya Amavasya',
-        shortDescTe: 'తొమ్మిది రోజుల తెలంగాణ పూల పండుగ బతుకమ్మ ప్రారంభ దినం',
+        shortDescTe: 'తొమ్మిది దినముల తెలంగాణ పూల పండుగ బతుకమ్మ ప్రారంభ దినము',
         shortDescEn: 'Opening day of Telangana\'s 9-day Bathukamma floral festival on Mahalaya Amavasya',
         observanceDateIso: today.englishCalendar.isoDate,
         category: 'REGIONAL_TELUGU',
@@ -871,7 +881,7 @@ class FestivalNirnayaEngine {
       code: 'DURGA_ASHTAMI',
       nameTe: 'దుర్గాష్టమి (మహాష్టమి)',
       nameEn: 'Durga Ashtami (Mahashtami)',
-      shortDescTe: 'ఆశ్వయుజ శుక్ల అష్టమి — శరన్నవరాత్రి ఎనిమిదవ రోజు దుర్గా పూజ',
+      shortDescTe: 'ఆశ్వయుజ శుక్ల అష్టమి — శరన్నవరాత్రి ఎనిమిదవ దినము దుర్గా పూజ',
       shortDescEn: 'Eighth day of Sharannavaratri honoring Goddess Durga (Saptami-vedha free)',
       category: 'MAJOR_FESTIVAL',
       regional: 'ALL_TELUGU',

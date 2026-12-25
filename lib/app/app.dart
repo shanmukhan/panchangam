@@ -52,7 +52,7 @@ class PanchangamAdaptiveShell extends ConsumerWidget {
     final mode = prefs?.languageMode ?? LanguageDisplayMode.bilingual;
 
     final labels = [
-      mode == LanguageDisplayMode.telugu ? 'ఈ రోజు' : 'Today',
+      mode == LanguageDisplayMode.telugu ? 'నేఁడు' : 'Today',
       mode == LanguageDisplayMode.telugu ? 'క్యాలెండర్' : 'Calendar',
       mode == LanguageDisplayMode.telugu ? 'పండుగలు' : 'Festivals',
       mode == LanguageDisplayMode.telugu ? 'సెట్టింగ్స్' : 'Settings',
@@ -81,14 +81,38 @@ class PanchangamAdaptiveShell extends ConsumerWidget {
                     labelType: NavigationRailLabelType.all,
                     leading: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: CircleAvatar(
-                        radius: 20,
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor:
-                            Theme.of(context).colorScheme.onPrimary,
-                        child: const Text(
-                          'పం',
-                          style: TextStyle(fontWeight: FontWeight.w800),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: PanchangamTheme.kumkuma
+                                  .withValues(alpha: 0.28),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/icon/app_icon.png',
+                            width: 44,
+                            height: 44,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => CircleAvatar(
+                              radius: 22,
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.primary,
+                              foregroundColor:
+                                  Theme.of(context).colorScheme.onPrimary,
+                              child: const Text(
+                                'పం',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),

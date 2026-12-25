@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
+import '../../../core/widgets/telugu_language_glyph.dart';
 import '../../../domain/entities/convention_registry.dart';
 import '../../../domain/entities/geo_location.dart';
 import '../../../domain/entities/panchangam_entities.dart';
@@ -11,18 +14,15 @@ import '../../location/presentation/location_picker_sheet.dart';
 import '../../panchangam/application/panchangam_providers.dart';
 import '../../panchangam/presentation/widgets/celestial_widgets.dart';
 
-/// Primary Daily Telugu Panchangam experience ("Today" tab).
+/// Primary Daily Telugu Panchangam experience ("నేఁడు / Today" tab).
 ///
-/// Features:
-/// - Sticky Date & Location header with 1-tap `తె/En/Both` language switch
-/// - Horizontal swipe navigation (`D-1` / `D+1` prefetched for instant response)
-/// - Celestial Gradient Hero Banner with real-time DE440s `MoonPhaseOrb`
-/// - Festival & Government Holiday Spotlight Card with provenance badges
-/// - Responsive 2-column Bento layout (`>= 720px`) via `LayoutBuilder`
-/// - Pancha Angas with expandable Nakshatra Padas, live progress & `+1d`/`Kshaya` tags
-/// - Solar Arc & Moon details with jumpable Next Pournami / Amavasya pills
-/// - Filterable Auspicious vs. Cautionary Muhurtham timeline with source citations
-/// - Expandable Astronomical & Calendar Overview Card
+/// Engineered for:
+/// - Full-bleed edge-to-edge scrolling (scrollbar at page edge; mouse wheel
+///   works across the entire viewport width)
+/// - Generous responsive layout up to 1680px (1-col phone, 2-col tablet/laptop,
+///   3-col wide desktop Bento dashboard)
+/// - 100% pure Telugu vocabulary in `LanguageDisplayMode.telugu` (`నేఁడు`,
+///   `దినము`, `నుండి`, `+1ది`, `తె./ఉ./మ./సా./రా.`, Telugu `అ` glyph)
 class HomePanchangamScreen extends ConsumerStatefulWidget {
   const HomePanchangamScreen({super.key});
 
@@ -45,6 +45,18 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
     if (picked != null) {
       ref.read(selectedDateProvider.notifier).setDate(picked);
     }
+  }
+
+  static EdgeInsets _responsivePagePadding(double viewportWidth,
+      {double top = 8, double bottom = 28}) {
+    const maxContent = 1680.0;
+    final basePad = viewportWidth >= 1200
+        ? 28.0
+        : viewportWidth >= 760
+            ? 20.0
+            : 14.0;
+    final extra = math.max(0.0, (viewportWidth - maxContent) / 2.0);
+    return EdgeInsets.fromLTRB(basePad + extra, top, basePad + extra, bottom);
   }
 
   @override
@@ -72,192 +84,257 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
           ref.read(selectedDateProvider.notifier).previousDay();
         }
       },
-      child: Column(
-        children: [
-          _StickyDateLocationHeader(
-            selectedDate: selectedDate,
-            isToday: isToday,
-            location: location,
-            mode: mode,
-            onPrev: () =>
-                ref.read(selectedDateProvider.notifier).previousDay(),
-            onNext: () => ref.read(selectedDateProvider.notifier).nextDay(),
-            onToday: () => ref.read(selectedDateProvider.notifier).goToday(),
-            onPickDate: () => _pickDate(selectedDate),
-            onOpenLocation: () => showLocationPickerSheet(context),
-            onCycleLanguage: () =>
-                ref.read(preferencesProvider.notifier).cycleLanguageMode(),
-          ),
-          Expanded(
-            child: dailyAsync.when(
-              loading: () => const Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 12),
-                    Text('Computing DE440s Panchangam...'),
-                  ],
-                ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth;
+          final headerPad = _responsivePagePadding(w, top: 8, bottom: 6);
+          final listPad = _responsivePagePadding(w, top: 8, bottom: 28);
+          final contentW = w - listPad.horizontal;
+          final isThreeCol = contentW >= 1260;
+          final isTwoCol = !isThreeCol && contentW >= 740;
+
+          return Column(
+            children: [
+              _StickyDateLocationHeader(
+                padding: headerPad,
+                selectedDate: selectedDate,
+                isToday: isToday,
+                location: location,
+                mode: mode,
+                onPrev: () =>
+                    ref.read(selectedDateProvider.notifier).previousDay(),
+                onNext: () => ref.read(selectedDateProvider.notifier).nextDay(),
+                onToday: () =>
+                    ref.read(selectedDateProvider.notifier).goToday(),
+                onPickDate: () => _pickDate(selectedDate),
+                onOpenLocation: () => showLocationPickerSheet(context),
+                onCycleLanguage: () =>
+                    ref.read(preferencesProvider.notifier).cycleLanguageMode(),
               ),
-              error: (err, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.error_outline_rounded, size: 48),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Unable to compute Panchangam for this date.\n$err',
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: () => ref.invalidate(dailyPanchangamProvider),
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              data: (day) {
-                return Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1120),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final isWide = constraints.maxWidth >= 760;
-                        return AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          child: ListView(
-                            key: ValueKey(
-                              '${day.englishCalendar.isoDate}-${day.location.id}-${mode.code}',
-                            ),
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                            children: [
-                              _CelestialHeroCard(
-                                day: day,
-                                mode: mode,
-                                use24h: use24h,
-                                onJumpDate: (d) => ref
-                                    .read(selectedDateProvider.notifier)
-                                    .setDate(d),
-                              ),
-                              if (day.festivals.isNotEmpty ||
-                                  day.holidays.isNotEmpty) ...[
-                                const SizedBox(height: 14),
-                                _FestivalsAndHolidaysSpotlight(
-                                  day: day,
-                                  mode: mode,
-                                  use24h: use24h,
-                                ),
-                              ],
-                              const SizedBox(height: 14),
-                              if (isWide)
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      flex: 11,
-                                      child: Column(
-                                        children: [
-                                          _PanchaAngasCard(
-                                            day: day,
-                                            mode: mode,
-                                            use24h: use24h,
-                                            isToday: isToday,
-                                            showPadas: _showPadas,
-                                            onTogglePadas: () => setState(
-                                              () => _showPadas = !_showPadas,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 14),
-                                          _SunMoonCelestialCard(
-                                            day: day,
-                                            mode: mode,
-                                            use24h: use24h,
-                                            onJumpDate: (d) => ref
-                                                .read(
-                                                  selectedDateProvider.notifier,
-                                                )
-                                                .setDate(d),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      flex: 10,
-                                      child: Column(
-                                        children: [
-                                          _MuhurthamTimelineCard(
-                                            day: day,
-                                            mode: mode,
-                                            use24h: use24h,
-                                            filter: _muhurthamFilter,
-                                            onFilterChanged: (f) => setState(
-                                              () => _muhurthamFilter = f,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 14),
-                                          _AstronomicalOverviewCard(
-                                            day: day,
-                                            mode: mode,
-                                            use24h: use24h,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              else ...[
-                                _PanchaAngasCard(
-                                  day: day,
-                                  mode: mode,
-                                  use24h: use24h,
-                                  isToday: isToday,
-                                  showPadas: _showPadas,
-                                  onTogglePadas: () => setState(
-                                    () => _showPadas = !_showPadas,
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                _SunMoonCelestialCard(
-                                  day: day,
-                                  mode: mode,
-                                  use24h: use24h,
-                                  onJumpDate: (d) => ref
-                                      .read(selectedDateProvider.notifier)
-                                      .setDate(d),
-                                ),
-                                const SizedBox(height: 14),
-                                _MuhurthamTimelineCard(
-                                  day: day,
-                                  mode: mode,
-                                  use24h: use24h,
-                                  filter: _muhurthamFilter,
-                                  onFilterChanged: (f) =>
-                                      setState(() => _muhurthamFilter = f),
-                                ),
-                                const SizedBox(height: 14),
-                                _AstronomicalOverviewCard(
-                                  day: day,
-                                  mode: mode,
-                                  use24h: use24h,
-                                ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
+              Expanded(
+                child: dailyAsync.when(
+                  loading: () => Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 12),
+                        Text(
+                          mode == LanguageDisplayMode.telugu
+                              ? 'పంచాంగ గణన జరుగుతోంది...'
+                              : 'Computing DE440s Panchangam...',
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                  error: (err, _) => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.error_outline_rounded, size: 48),
+                          const SizedBox(height: 12),
+                          Text(
+                            mode == LanguageDisplayMode.telugu
+                                ? 'ఈ తేదీకి పంచాంగ గణన సాధ్యపడలేదు.\n$err'
+                                : 'Unable to compute Panchangam for this date.\n$err',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () =>
+                                ref.invalidate(dailyPanchangamProvider),
+                            child: Text(
+                              mode == LanguageDisplayMode.telugu
+                                  ? 'మళ్ళీ ప్రయత్నించండి'
+                                  : 'Retry',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  data: (day) {
+                    return AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: ListView(
+                        key: ValueKey(
+                          '${day.englishCalendar.isoDate}-${day.location.id}-${mode.code}',
+                        ),
+                        padding: listPad,
+                        children: [
+                          _CelestialHeroCard(
+                            day: day,
+                            mode: mode,
+                            use24h: use24h,
+                          ),
+                          if (day.festivals.isNotEmpty ||
+                              day.holidays.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _FestivalsAndHolidaysSpotlight(
+                              day: day,
+                              mode: mode,
+                              use24h: use24h,
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          if (isThreeCol)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 11,
+                                  child: _PanchaAngasCard(
+                                    day: day,
+                                    mode: mode,
+                                    use24h: use24h,
+                                    isToday: isToday,
+                                    showPadas: _showPadas,
+                                    onTogglePadas: () => setState(
+                                      () => _showPadas = !_showPadas,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  flex: 10,
+                                  child: _MuhurthamTimelineCard(
+                                    day: day,
+                                    mode: mode,
+                                    use24h: use24h,
+                                    filter: _muhurthamFilter,
+                                    onFilterChanged: (f) => setState(
+                                      () => _muhurthamFilter = f,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  flex: 10,
+                                  child: Column(
+                                    children: [
+                                      _SunMoonCelestialCard(
+                                        day: day,
+                                        mode: mode,
+                                        use24h: use24h,
+                                        onJumpDate: (d) => ref
+                                            .read(selectedDateProvider.notifier)
+                                            .setDate(d),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      _AstronomicalOverviewCard(
+                                        day: day,
+                                        mode: mode,
+                                        use24h: use24h,
+                                        initiallyExpanded: true,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            )
+                          else if (isTwoCol)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  flex: 11,
+                                  child: Column(
+                                    children: [
+                                      _PanchaAngasCard(
+                                        day: day,
+                                        mode: mode,
+                                        use24h: use24h,
+                                        isToday: isToday,
+                                        showPadas: _showPadas,
+                                        onTogglePadas: () => setState(
+                                          () => _showPadas = !_showPadas,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      _SunMoonCelestialCard(
+                                        day: day,
+                                        mode: mode,
+                                        use24h: use24h,
+                                        onJumpDate: (d) => ref
+                                            .read(selectedDateProvider.notifier)
+                                            .setDate(d),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  flex: 10,
+                                  child: Column(
+                                    children: [
+                                      _MuhurthamTimelineCard(
+                                        day: day,
+                                        mode: mode,
+                                        use24h: use24h,
+                                        filter: _muhurthamFilter,
+                                        onFilterChanged: (f) => setState(
+                                          () => _muhurthamFilter = f,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      _AstronomicalOverviewCard(
+                                        day: day,
+                                        mode: mode,
+                                        use24h: use24h,
+                                        initiallyExpanded: true,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            )
+                          else ...[
+                            _PanchaAngasCard(
+                              day: day,
+                              mode: mode,
+                              use24h: use24h,
+                              isToday: isToday,
+                              showPadas: _showPadas,
+                              onTogglePadas: () => setState(
+                                () => _showPadas = !_showPadas,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            _SunMoonCelestialCard(
+                              day: day,
+                              mode: mode,
+                              use24h: use24h,
+                              onJumpDate: (d) => ref
+                                  .read(selectedDateProvider.notifier)
+                                  .setDate(d),
+                            ),
+                            const SizedBox(height: 14),
+                            _MuhurthamTimelineCard(
+                              day: day,
+                              mode: mode,
+                              use24h: use24h,
+                              filter: _muhurthamFilter,
+                              onFilterChanged: (f) =>
+                                  setState(() => _muhurthamFilter = f),
+                            ),
+                            const SizedBox(height: 14),
+                            _AstronomicalOverviewCard(
+                              day: day,
+                              mode: mode,
+                              use24h: use24h,
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -265,6 +342,7 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
 
 class _StickyDateLocationHeader extends StatelessWidget {
   const _StickyDateLocationHeader({
+    required this.padding,
     required this.selectedDate,
     required this.isToday,
     required this.location,
@@ -277,6 +355,7 @@ class _StickyDateLocationHeader extends StatelessWidget {
     required this.onCycleLanguage,
   });
 
+  final EdgeInsets padding;
   final DateTime selectedDate;
   final bool isToday;
   final GeoLocation location;
@@ -299,157 +378,153 @@ class _StickyDateLocationHeader extends StatelessWidget {
 
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-            child: Column(
+      child: Padding(
+        padding: padding,
+        child: Column(
+          children: [
+            Row(
               children: [
-                // Row 1: App Title + Location Chip + 1-Tap Language Cycle Chip
-                Row(
-                  children: [
-                    Expanded(
-                      child: InkWell(
-                        key: const Key('location_picker_button'),
-                        onTap: onOpenLocation,
-                        borderRadius: BorderRadius.circular(14),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.location_on_rounded,
-                                size: 18,
-                                color: cs.primary,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  PanchangamFormatters.inlineText(
-                                    location.cityNameTe,
-                                    location.cityNameEn,
-                                    mode,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 18,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ],
-                          ),
-                        ),
+                Expanded(
+                  child: InkWell(
+                    key: const Key('location_picker_button'),
+                    onTap: onOpenLocation,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      key: const Key('language_cycle_chip'),
-                      visualDensity: VisualDensity.compact,
-                      avatar: Icon(
-                        Icons.translate_rounded,
-                        size: 15,
-                        color: cs.primary,
-                      ),
-                      label: Text(langLabel),
-                      onPressed: onCycleLanguage,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                // Row 2: ◀  [ Date Picker Pill ]  ▶  [ Today ]
-                Row(
-                  children: [
-                    IconButton.filledTonal(
-                      key: const Key('prev_day_button'),
-                      tooltip: 'Previous Day',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: onPrev,
-                      icon: const Icon(Icons.chevron_left_rounded),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: InkWell(
-                        key: const Key('date_picker_pill'),
-                        onTap: onPickDate,
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.location_on_rounded,
+                            size: 18,
+                            color: cs.primary,
                           ),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).cardTheme.color,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: cs.outlineVariant.withValues(alpha: 0.65),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              PanchangamFormatters.inlineText(
+                                location.cityNameTe,
+                                location.cityNameEn,
+                                mode,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.calendar_today_rounded,
-                                size: 15,
-                                color: cs.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  PanchangamFormatters.formatGregorianHeader(
-                                    selectedDate,
-                                    mode,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ],
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: cs.onSurfaceVariant,
                           ),
-                        ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      key: const Key('next_day_button'),
-                      tooltip: 'Next Day',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: onNext,
-                      icon: const Icon(Icons.chevron_right_rounded),
-                    ),
-                    if (!isToday) ...[
-                      const SizedBox(width: 6),
-                      FilledButton.tonal(
-                        key: const Key('jump_today_button'),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: onToday,
-                        child: Text(
-                          mode == LanguageDisplayMode.telugu ? 'ఈ రోజు' : 'Today',
-                        ),
-                      ),
-                    ],
-                  ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ActionChip(
+                  key: const Key('language_cycle_chip'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: TeluguLanguageGlyph(
+                    size: 19,
+                    color: cs.primary,
+                  ),
+                  label: Text(langLabel),
+                  onPressed: onCycleLanguage,
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                IconButton.filledTonal(
+                  key: const Key('prev_day_button'),
+                  tooltip: mode == LanguageDisplayMode.telugu
+                      ? 'మునుపటి దినము'
+                      : 'Previous Day',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onPrev,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: InkWell(
+                    key: const Key('date_picker_pill'),
+                    onTap: onPickDate,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardTheme.color,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: cs.outlineVariant.withValues(alpha: 0.65),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.calendar_today_rounded,
+                            size: 15,
+                            color: cs.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              PanchangamFormatters.formatGregorianHeader(
+                                selectedDate,
+                                mode,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  key: const Key('next_day_button'),
+                  tooltip: mode == LanguageDisplayMode.telugu
+                      ? 'తదుపరి దినము'
+                      : 'Next Day',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onNext,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+                if (!isToday) ...[
+                  const SizedBox(width: 6),
+                  FilledButton.tonal(
+                    key: const Key('jump_today_button'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: onToday,
+                    child: Text(
+                      mode == LanguageDisplayMode.telugu ? 'నేఁడు' : 'Today',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -461,13 +536,11 @@ class _CelestialHeroCard extends StatelessWidget {
     required this.day,
     required this.mode,
     required this.use24h,
-    required this.onJumpDate,
   });
 
   final DailyPanchangam day;
   final LanguageDisplayMode mode;
   final bool use24h;
-  final ValueChanged<DateTime> onJumpDate;
 
   @override
   Widget build(BuildContext context) {
@@ -475,7 +548,6 @@ class _CelestialHeroCard extends StatelessWidget {
     final astro = day.astronomy;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Warm Temple Vermilion-to-Indigo Celestial Gradient
     final gradientColors = isDark
         ? const [Color(0xFF1A2242), Color(0xFF28193B), Color(0xFF3E1F2A)]
         : const [Color(0xFF1D264B), Color(0xFF53233A), Color(0xFF9E331A)];
@@ -490,7 +562,8 @@ class _CelestialHeroCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF1D264B).withValues(alpha: isDark ? 0.45 : 0.22),
+            color:
+                const Color(0xFF1D264B).withValues(alpha: isDark ? 0.45 : 0.22),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -501,7 +574,6 @@ class _CelestialHeroCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Top Row: Samvatsaram + Moon Phase Orb
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -509,7 +581,6 @@ class _CelestialHeroCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Samvatsaram badge
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -524,10 +595,14 @@ class _CelestialHeroCard extends StatelessWidget {
                           ),
                         ),
                         child: Text(
-                          mode == LanguageDisplayMode.english
-                              ? 'Sri ${tc.samvatsaraEn} Nama Samvatsaram · Shaka ${tc.shakaYear}'
-                              : 'శ్రీ ${tc.samvatsaraTe} నామ సంవత్సరం'
-                                  '${mode == LanguageDisplayMode.bilingual ? ' · ${tc.samvatsaraEn}' : ''}',
+                          switch (mode) {
+                            LanguageDisplayMode.telugu =>
+                              'శ్రీ ${tc.samvatsaraTe} నామ సంవత్సరం · శాలివాహన శకం ${tc.shakaYear}',
+                            LanguageDisplayMode.english =>
+                              'Sri ${tc.samvatsaraEn} Nama Samvatsaram · Shaka ${tc.shakaYear}',
+                            LanguageDisplayMode.bilingual =>
+                              'శ్రీ ${tc.samvatsaraTe} నామ సంవత్సరం · ${tc.samvatsaraEn}',
+                          },
                           style: const TextStyle(
                             color: Color(0xFFFDE6A8),
                             fontSize: 12.5,
@@ -537,7 +612,6 @@ class _CelestialHeroCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      // Masa & Paksha
                       Wrap(
                         spacing: 6,
                         runSpacing: 4,
@@ -567,7 +641,17 @@ class _CelestialHeroCard extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
-                                tc.isAdhikaMasam ? 'అధిక / Adhika' : 'క్షయ / Kshaya',
+                                tc.isAdhikaMasam
+                                    ? PanchangamFormatters.inlineText(
+                                        'అధికం',
+                                        'Adhika',
+                                        mode,
+                                      )
+                                    : PanchangamFormatters.inlineText(
+                                        'క్షయం',
+                                        'Kshaya',
+                                        mode,
+                                      ),
                                 style: const TextStyle(
                                   color: Color(0xFF1D1810),
                                   fontSize: 11,
@@ -587,7 +671,6 @@ class _CelestialHeroCard extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(height: 6),
-                      // Prominent Udaya Tithi + Vaaram
                       Text(
                         mode == LanguageDisplayMode.english
                             ? '${tc.pakshaEn} ${tc.udayaTithiEn} · ${tc.vaaramEn}'
@@ -644,7 +727,6 @@ class _CelestialHeroCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            // Ayana & Ruthuvu Pills
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -666,37 +748,40 @@ class _CelestialHeroCard extends StatelessWidget {
                   ),
                 ),
                 if (day.isPournami)
-                  const _HeroAccentPill(
-                    text: '🌕 పౌర్ణమి · Pournami',
-                    bg: Color(0xFFFDE68A),
-                    fg: Color(0xFF422006),
+                  _HeroAccentPill(
+                    text:
+                        '🌕 ${PanchangamFormatters.inlineText('పౌర్ణమి', 'Pournami', mode)}',
+                    bg: const Color(0xFFFDE68A),
+                    fg: const Color(0xFF422006),
                   ),
                 if (day.isAmavasya)
-                  const _HeroAccentPill(
-                    text: '🌑 అమావాస్య · Amavasya',
-                    bg: Color(0xFFCBD5E1),
-                    fg: Color(0xFF0F172A),
+                  _HeroAccentPill(
+                    text:
+                        '🌑 ${PanchangamFormatters.inlineText('అమావాస్య', 'Amavasya', mode)}',
+                    bg: const Color(0xFFCBD5E1),
+                    fg: const Color(0xFF0F172A),
                   ),
                 if (day.hasSankramana)
                   _HeroAccentPill(
                     text:
-                        '☀️ ${day.astronomy.sankramanaNameTe ?? ''} · ${day.astronomy.sankramanaNameEn ?? 'Sankramana'}',
+                        '☀️ ${PanchangamFormatters.inlineText(day.astronomy.sankramanaNameTe ?? 'సంక్రమణం', day.astronomy.sankramanaNameEn ?? 'Sankramana', mode)}',
                     bg: const Color(0xFFFED7AA),
                     fg: const Color(0xFF7C2D12),
                   ),
                 if (day.isBorderline)
                   InkWell(
-                    onTap: () => _showBorderlineDialog(context, day),
+                    onTap: () => _showBorderlineDialog(context, day, mode),
                     borderRadius: BorderRadius.circular(12),
-                    child: const _HeroAccentPill(
-                      text: '⚠️ Borderline Timing',
-                      bg: Color(0xFFFEF08A),
-                      fg: Color(0xFF713F12),
+                    child: _HeroAccentPill(
+                      text: mode == LanguageDisplayMode.telugu
+                          ? '⚠️ సరిహద్దు సమయం'
+                          : '⚠️ Borderline Timing',
+                      bg: const Color(0xFFFEF08A),
+                      fg: const Color(0xFF713F12),
                     ),
                   ),
               ],
             ),
-            // Intra-day transition callout (e.g., Ugadi 2026 Kshaya Pratipada!)
             if (tc.intraDayTransitionNoteEn != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -761,26 +846,39 @@ class _CelestialHeroCard extends StatelessWidget {
     );
   }
 
-  void _showBorderlineDialog(BuildContext context, DailyPanchangam day) {
+  void _showBorderlineDialog(
+    BuildContext context,
+    DailyPanchangam day,
+    LanguageDisplayMode mode,
+  ) {
+    final pureTe = mode == LanguageDisplayMode.telugu;
     final reasons = <String>[
       if ((day.borderlineFlags & BorderlineFlags.tithiNearSunrise) != 0)
-        '• Tithi boundary falls within 2 minutes of local Sunrise (convention-sensitive across Sunrise definitions).',
+        pureTe
+            ? '• తిథి ముగింపు సూర్యోదయానికి 2 నిమిషాల లోపు ఉంది (సూర్యోదయ సంప్రదాయాన్ని బట్టి మారవచ్చు).'
+            : '• Tithi boundary falls within 2 minutes of local Sunrise (convention-sensitive across Sunrise definitions).',
       if ((day.borderlineFlags & BorderlineFlags.sankramanaNearNewMoon) != 0)
-        '• Solar Sankramana falls within 10 minutes of New Moon (Adhika/Kshaya Masam sensitive across Ayanamsas).',
+        pureTe
+            ? '• సూర్య సంక్రమణం అమావాస్యకు 10 నిమిషాల లోపు ఉంది (అధిక/క్షయ మాస సరిహద్దు).'
+            : '• Solar Sankramana falls within 10 minutes of New Moon (Adhika/Kshaya Masam sensitive across Ayanamsas).',
       if ((day.borderlineFlags & BorderlineFlags.kshayaTithiDay) != 0)
-        '• Kshaya Tithi occurs today (starts after Sunrise and ends before tomorrow\'s Sunrise).',
+        pureTe
+            ? '• ఈ దినమున క్షయ తిథి ఉన్నది (సూర్యోదయం తర్వాత ప్రారంభమై మరుసటి సూర్యోదయం లోపు ముగుస్తుంది).'
+            : '• Kshaya Tithi occurs today (starts after Sunrise and ends before tomorrow\'s Sunrise).',
       if ((day.borderlineFlags & BorderlineFlags.highDeltaTUncertainty) != 0)
-        '• Far-future/historical ΔT uncertainty exceeds 5 seconds (±${day.astronomy.deltaTUncertaintySeconds.toStringAsFixed(1)}s).',
+        pureTe
+            ? '• సుదూర కాల ΔT అనిశ్చితి 5 సెకన్ల కంటే ఎక్కువగా ఉంది (±${day.astronomy.deltaTUncertaintySeconds.toStringAsFixed(1)} సె.).'
+            : '• Far-future/historical ΔT uncertainty exceeds 5 seconds (±${day.astronomy.deltaTUncertaintySeconds.toStringAsFixed(1)}s).',
     ];
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Borderline Timing Note'),
+        title: Text(pureTe ? 'సరిహద్దు సమయ గమనిక' : 'Borderline Timing Note'),
         content: Text(reasons.join('\n\n')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('OK'),
+            child: Text(pureTe ? 'సరే' : 'OK'),
           ),
         ],
       ),
@@ -868,6 +966,8 @@ class _FestivalsAndHolidaysSpotlight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final pureTe = mode == LanguageDisplayMode.telugu;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -881,7 +981,7 @@ class _FestivalsAndHolidaysSpotlight extends StatelessWidget {
                 Expanded(
                   child: Text(
                     PanchangamFormatters.primaryText(
-                      'ఈ రోజు పండుగలు & సెలవులు',
+                      'నేఁటి పండుగలు & సెలవులు',
                       'Festivals & Holidays Today',
                       mode,
                     ),
@@ -925,8 +1025,8 @@ class _FestivalsAndHolidaysSpotlight extends StatelessWidget {
                             f.regionalApplicability == 'ANDHRA_PRADESH')
                           _TinyTag(
                             label: f.regionalApplicability == 'TELANGANA'
-                                ? 'TG'
-                                : 'AP',
+                                ? (pureTe ? 'తెలంగాణ' : 'TG')
+                                : (pureTe ? 'ఆంధ్రప్రదేశ్' : 'AP'),
                             color: PanchangamTheme.stateIndigo,
                           ),
                       ],
@@ -943,18 +1043,24 @@ class _FestivalsAndHolidaysSpotlight extends StatelessWidget {
                     if (f.pujaStartUtc != null && f.pujaEndUtc != null) ...[
                       const SizedBox(height: 6),
                       Text(
-                        '${f.pujaWindowLabelEn ?? 'Puja Window'}: '
-                        '${PanchangamFormatters.formatTime(f.pujaStartUtc!, timezoneId: day.location.timezoneId, use24h: use24h)} – '
-                        '${PanchangamFormatters.formatTime(f.pujaEndUtc!, timezoneId: day.location.timezoneId, use24h: use24h)}',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: cs.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        _formatPujaWindow(
+                          f,
+                          timezoneId: day.location.timezoneId,
+                          use24h: use24h,
+                          mode: mode,
+                        ),
+                        style:
+                            Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  color: cs.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
                       ),
                     ],
                     const SizedBox(height: 4),
                     Text(
-                      'Nirnaya: ${f.nirnayaExplanation}',
+                      pureTe
+                          ? 'నిర్ణయ ప్రమాణం: ${f.nirnayaExplanationTe ?? f.nirnayaExplanation}'
+                          : 'Nirnaya: ${f.nirnayaExplanation}',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: cs.onSurfaceVariant,
                           ),
@@ -1000,8 +1106,11 @@ class _FestivalsAndHolidaysSpotlight extends StatelessWidget {
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            '${h.regionScope} · ${h.category.replaceAll('_', ' ')}'
-                            '${h.isMoonSightingDependent ? ' · Subject to moon sighting' : ''}',
+                            pureTe
+                                ? '${_regionTe(h.stateCode)} · ${_holidayCatTe(h.category)}'
+                                    '${h.isMoonSightingDependent ? ' · చంద్ర దర్శనం ఆధారం' : ''}'
+                                : '${h.regionScope} · ${h.category.replaceAll('_', ' ')}'
+                                    '${h.isMoonSightingDependent ? ' · Subject to moon sighting' : ''}',
                             style: Theme.of(context)
                                 .textTheme
                                 .labelSmall
@@ -1012,8 +1121,8 @@ class _FestivalsAndHolidaysSpotlight extends StatelessWidget {
                     ),
                     _TinyTag(
                       label: h.verificationStatus == 'VERIFIED_PRIMARY'
-                          ? 'Verified'
-                          : 'Pending Gazette',
+                          ? (pureTe ? 'ధృవీకరించబడింది' : 'Verified')
+                          : (pureTe ? 'గెజిట్ పెండింగ్' : 'Pending Gazette'),
                       color: h.verificationStatus == 'VERIFIED_PRIMARY'
                           ? PanchangamTheme.auspiciousGreen
                           : PanchangamTheme.cautionAmber,
@@ -1027,6 +1136,47 @@ class _FestivalsAndHolidaysSpotlight extends StatelessWidget {
       ),
     );
   }
+
+  static String _formatPujaWindow(
+    FestivalOccurrence f, {
+    required String timezoneId,
+    required bool use24h,
+    required LanguageDisplayMode mode,
+  }) {
+    final label = PanchangamFormatters.primaryText(
+      f.pujaWindowLabelTe ?? 'పూజా సమయం',
+      f.pujaWindowLabelEn ?? 'Puja Window',
+      mode,
+    );
+    final start = PanchangamFormatters.formatTime(
+      f.pujaStartUtc!,
+      timezoneId: timezoneId,
+      use24h: use24h,
+      mode: mode,
+    );
+    final end = PanchangamFormatters.formatTime(
+      f.pujaEndUtc!,
+      timezoneId: timezoneId,
+      use24h: use24h,
+      mode: mode,
+    );
+    return start == end ? '$label: $start' : '$label: $start – $end';
+  }
+
+  static String _regionTe(String? stateCode) => switch (stateCode) {
+        'TG' => 'తెలంగాణ',
+        'AP' => 'ఆంధ్రప్రదేశ్',
+        _ => 'భారతదేశం',
+      };
+
+  static String _holidayCatTe(String cat) => switch (cat) {
+        'NATIONAL' => 'జాతీయ సెలవు',
+        'CENTRAL_GAZETTED' => 'కేంద్ర ప్రభుత్వ సెలవు',
+        'STATE_GENERAL' => 'రాష్ట్ర సాధారణ సెలవు',
+        'STATE_OPTIONAL' => 'ఐచ్ఛిక సెలవు',
+        'BANK_NI_ACT' => 'బ్యాంకు సెలవు',
+        _ => cat,
+      };
 }
 
 class _PanchaAngasCard extends StatelessWidget {
@@ -1049,6 +1199,7 @@ class _PanchaAngasCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final pureTe = mode == LanguageDisplayMode.telugu;
     final refInstant = isToday
         ? DateTime.now().toUtc()
         : (day.astronomy.sunrise.utcDateTime ??
@@ -1087,10 +1238,12 @@ class _PanchaAngasCard extends StatelessWidget {
                 ),
                 Text(
                   day.config.dayLabelPolicy.id == 'UDAYA'
-                      ? (mode == LanguageDisplayMode.telugu
-                          ? 'సూర్యోదయం ఆధారం'
-                          : 'Sunrise-anchored')
-                      : day.config.dayLabelPolicy.labelEn,
+                      ? (pureTe ? 'సూర్యోదయం ఆధారం' : 'Sunrise-anchored')
+                      : PanchangamFormatters.primaryText(
+                          day.config.dayLabelPolicy.labelTe,
+                          day.config.dayLabelPolicy.labelEn,
+                          mode,
+                        ),
                   style: Theme.of(context)
                       .textTheme
                       .labelSmall
@@ -1133,9 +1286,7 @@ class _PanchaAngasCard extends StatelessWidget {
                       : Icons.expand_more_rounded,
                   size: 16,
                 ),
-                label: Text(
-                  mode == LanguageDisplayMode.telugu ? 'పాదాలు' : 'Padas',
-                ),
+                label: Text(pureTe ? 'పాదాలు' : 'Padas'),
               ),
             ),
             if (showPadas && day.padas.isNotEmpty) ...[
@@ -1151,12 +1302,14 @@ class _PanchaAngasCard extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
+                        color:
+                            cs.surfaceContainerHighest.withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        '${PanchangamFormatters.primaryText(p.nameTe, p.nameEn, mode)} P${p.pada ?? 1} → '
-                        '${PanchangamFormatters.formatTime(p.endUtc, timezoneId: day.location.timezoneId, use24h: use24h, referenceCivilDate: refDate)}',
+                        '${PanchangamFormatters.primaryText(p.nameTe, p.nameEn, mode)} '
+                        '${pureTe ? '${p.pada ?? 1}వ పాదం' : 'P${p.pada ?? 1}'} → '
+                        '${PanchangamFormatters.formatTime(p.endUtc, timezoneId: day.location.timezoneId, use24h: use24h, mode: mode, referenceCivilDate: refDate)}',
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                     ),
@@ -1188,7 +1341,6 @@ class _PanchaAngasCard extends StatelessWidget {
               refDate: refDate,
             ),
             const Divider(height: 22),
-            // 5th Anga: Vaaram (Weekday)
             Row(
               children: [
                 Icon(Icons.today_rounded, size: 17, color: cs.primary),
@@ -1310,25 +1462,32 @@ class _AngaSpanRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final pureTe = mode == LanguageDisplayMode.telugu;
     final endLabel = PanchangamFormatters.formatTime(
       span.endUtc,
       timezoneId: timezoneId,
       use24h: use24h,
+      mode: mode,
       referenceCivilDate: refDate,
     );
     final startLabel = PanchangamFormatters.formatTime(
       span.startUtc,
       timezoneId: timezoneId,
       use24h: use24h,
+      mode: mode,
       referenceCivilDate: refDate,
     );
-    final primaryName = span.pakshaTe != null && mode != LanguageDisplayMode.english
-        ? '${span.pakshaTe} ${span.nameTe}'
-        : span.pakshaEn != null && mode == LanguageDisplayMode.english
-            ? '${span.pakshaEn} ${span.nameEn}'
-            : PanchangamFormatters.primaryText(span.nameTe, span.nameEn, mode);
+    final primaryName =
+        span.pakshaTe != null && mode != LanguageDisplayMode.english
+            ? '${span.pakshaTe} ${span.nameTe}'
+            : span.pakshaEn != null && mode == LanguageDisplayMode.english
+                ? '${span.pakshaEn} ${span.nameEn}'
+                : PanchangamFormatters.primaryText(
+                    span.nameTe, span.nameEn, mode);
     final secondaryName = mode == LanguageDisplayMode.bilingual
-        ? (span.pakshaEn != null ? '${span.pakshaEn} ${span.nameEn}' : span.nameEn)
+        ? (span.pakshaEn != null
+            ? '${span.pakshaEn} ${span.nameEn}'
+            : span.nameEn)
         : null;
     final progress = span.progressAt(refInstant);
 
@@ -1339,6 +1498,7 @@ class _AngaSpanRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
+              flex: 6,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1349,23 +1509,26 @@ class _AngaSpanRow extends StatelessWidget {
                     children: [
                       Text(
                         primaryName,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: isPrimary
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                              color: isPrimary
-                                  ? cs.onSurface
-                                  : cs.onSurface.withValues(alpha: 0.82),
-                            ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: isPrimary
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: isPrimary
+                                      ? cs.onSurface
+                                      : cs.onSurface.withValues(alpha: 0.82),
+                                ),
                       ),
                       if (span.isKshaya)
-                        const _TinyTag(
-                          label: 'క్షయ · Kshaya',
+                        _TinyTag(
+                          label: PanchangamFormatters.inlineText(
+                              'క్షయం', 'Kshaya', mode),
                           color: PanchangamTheme.cautionAmber,
                         ),
                       if (span.isVriddhi)
-                        const _TinyTag(
-                          label: 'వృద్ధి · Vriddhi',
+                        _TinyTag(
+                          label: PanchangamFormatters.inlineText(
+                              'వృద్ధి', 'Vriddhi', mode),
                           color: PanchangamTheme.auspiciousGreen,
                         ),
                     ],
@@ -1382,29 +1545,30 @@ class _AngaSpanRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  mode == LanguageDisplayMode.telugu
-                      ? '$endLabel వరకు'
-                      : 'Until $endLabel',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: cs.primary,
-                      ),
-                ),
-                Text(
-                  span.continuesFromPreviousDay
-                      ? (mode == LanguageDisplayMode.telugu
-                          ? 'నిన్నటి నుండి'
-                          : 'Continues')
-                      : 'From $startLabel',
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelSmall
-                      ?.copyWith(color: cs.onSurfaceVariant),
-                ),
-              ],
+            Flexible(
+              flex: 5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    pureTe ? '$endLabel వరకు' : 'Until $endLabel',
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: cs.primary,
+                        ),
+                  ),
+                  Text(
+                    span.continuesFromPreviousDay
+                        ? (pureTe ? 'నిన్నటి నుండి' : 'Continues')
+                        : (pureTe ? '$startLabel నుండి' : 'From $startLabel'),
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelSmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -1536,7 +1700,6 @@ class _SunMoonCelestialCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            // Next Pournami & Next Amavasya interactive jump pills
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1546,7 +1709,7 @@ class _SunMoonCelestialCard extends StatelessWidget {
                     avatar: const Text('🌕', style: TextStyle(fontSize: 13)),
                     label: Text(
                       '${mode == LanguageDisplayMode.telugu ? 'తదుపరి పౌర్ణమి' : 'Next Pournami'}: '
-                      '${PanchangamFormatters.formatDateTime(astro.nextPournamiEndUtc!, timezoneId: tzId, use24h: use24h)}',
+                      '${PanchangamFormatters.formatDateTime(astro.nextPournamiEndUtc!, timezoneId: tzId, use24h: use24h, mode: mode)}',
                       style: Theme.of(context).textTheme.labelSmall,
                     ),
                     onPressed: () {
@@ -1559,7 +1722,7 @@ class _SunMoonCelestialCard extends StatelessWidget {
                     avatar: const Text('🌑', style: TextStyle(fontSize: 13)),
                     label: Text(
                       '${mode == LanguageDisplayMode.telugu ? 'తదుపరి అమావాస్య' : 'Next Amavasya'}: '
-                      '${PanchangamFormatters.formatDateTime(astro.nextAmavasyaEndUtc!, timezoneId: tzId, use24h: use24h)}',
+                      '${PanchangamFormatters.formatDateTime(astro.nextAmavasyaEndUtc!, timezoneId: tzId, use24h: use24h, mode: mode)}',
                       style: Theme.of(context).textTheme.labelSmall,
                     ),
                     onPressed: () {
@@ -1688,13 +1851,16 @@ class _MuhurthamTimelineCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 ChoiceChip(
-                  label: Text(mode == LanguageDisplayMode.telugu ? 'అన్నీ' : 'All'),
+                  label:
+                      Text(mode == LanguageDisplayMode.telugu ? 'అన్నీ' : 'All'),
                   selected: filter == 'ALL',
                   onSelected: (_) => onFilterChanged('ALL'),
                 ),
                 ChoiceChip(
                   label: Text(
-                    mode == LanguageDisplayMode.telugu ? 'శుభ సమయం' : 'Auspicious',
+                    mode == LanguageDisplayMode.telugu
+                        ? 'శుభ సమయం'
+                        : 'Auspicious',
                   ),
                   selected: filter == 'AUSPICIOUS',
                   onSelected: (_) => onFilterChanged('AUSPICIOUS'),
@@ -1714,7 +1880,7 @@ class _MuhurthamTimelineCard extends StatelessWidget {
             if (filtered.isEmpty)
               Text(
                 mode == LanguageDisplayMode.telugu
-                    ? 'ఈ రోజు ఈ విభాగంలో కాలాలు లేవు.'
+                    ? 'ఈ దినమున ఈ విభాగంలో కాలాలు లేవు.'
                     : 'No windows in this category today.',
                 style: Theme.of(context).textTheme.bodySmall,
               )
@@ -1763,16 +1929,19 @@ class _MuhurthamRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final pureTe = mode == LanguageDisplayMode.telugu;
     final startStr = PanchangamFormatters.formatTime(
       m.startUtc,
       timezoneId: timezoneId,
       use24h: use24h,
+      mode: mode,
       referenceCivilDate: refDate,
     );
     final endStr = PanchangamFormatters.formatTime(
       m.endUtc,
       timezoneId: timezoneId,
       use24h: use24h,
+      mode: mode,
       referenceCivilDate: refDate,
     );
 
@@ -1782,14 +1951,19 @@ class _MuhurthamRow extends StatelessWidget {
         showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: Text(PanchangamFormatters.inlineText(m.nameTe, m.nameEn, mode)),
+            title: Text(
+                PanchangamFormatters.inlineText(m.nameTe, m.nameEn, mode)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('$startStr – $endStr'),
                 const SizedBox(height: 8),
-                Text('Rule Basis: ${m.sourceCitation}'),
+                Text(
+                  pureTe
+                      ? 'శాస్త్ర ప్రమాణం: ${m.sourceCitation}'
+                      : 'Rule Basis: ${m.sourceCitation}',
+                ),
                 if (m.noteEn != null) ...[
                   const SizedBox(height: 8),
                   Text(
@@ -1805,7 +1979,7 @@ class _MuhurthamRow extends StatelessWidget {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Close'),
+                child: Text(pureTe ? 'మూసివేయండి' : 'Close'),
               ),
             ],
           ),
@@ -1870,12 +2044,8 @@ class _MuhurthamRow extends StatelessWidget {
                   ),
                   Text(
                     m.isAuspicious
-                        ? (mode == LanguageDisplayMode.telugu
-                            ? 'శుభం'
-                            : 'Auspicious')
-                        : (mode == LanguageDisplayMode.telugu
-                            ? 'జాగ్రత్త'
-                            : 'Caution'),
+                        ? (pureTe ? 'శుభం' : 'Auspicious')
+                        : (pureTe ? 'జాగ్రత్త' : 'Caution'),
                     textAlign: TextAlign.end,
                     style: Theme.of(context)
                         .textTheme
@@ -1897,21 +2067,31 @@ class _AstronomicalOverviewCard extends StatelessWidget {
     required this.day,
     required this.mode,
     required this.use24h,
+    this.initiallyExpanded = false,
   });
 
   final DailyPanchangam day;
   final LanguageDisplayMode mode;
   final bool use24h;
+  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ec = day.englishCalendar;
     final astro = day.astronomy;
+    final pureTe = mode == LanguageDisplayMode.telugu;
+
+    final ayanName = PanchangamFormatters.primaryText(
+      day.config.ayanamsaSpec.displayNameTe,
+      astro.ayanamsaSpecId,
+      mode,
+    );
 
     return Card(
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
         leading: Icon(Icons.public_rounded, color: cs.primary),
         title: Text(
           PanchangamFormatters.primaryText(
@@ -1924,7 +2104,9 @@ class _AstronomicalOverviewCard extends StatelessWidget {
               ),
         ),
         subtitle: Text(
-          'NASA JPL DE440s · ${astro.ayanamsaSpecId} · Week ${ec.isoWeekNumber}',
+          pureTe
+              ? 'నాసా జె.పి.ఎల్ DE440s · $ayanName · ${ec.isoWeekNumber}వ వారం'
+              : 'NASA JPL DE440s · ${astro.ayanamsaSpecId} · Week ${ec.isoWeekNumber}',
           style: Theme.of(context)
               .textTheme
               .labelSmall
@@ -1932,20 +2114,51 @@ class _AstronomicalOverviewCard extends StatelessWidget {
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          _KvRow('Gregorian Date', '${ec.isoDate} (Day ${ec.dayOfYear}${ec.isLeapYear ? ' · Leap Year' : ''})'),
-          _KvRow('ISO Week', 'Week ${ec.isoWeekNumber}'),
-          _KvRow('Sun Sidereal λ', '${PanchangamFormatters.formatDms(astro.sunSiderealLonDeg)} (${astro.sunRashiEn})'),
-          _KvRow('Moon Sidereal λ', '${PanchangamFormatters.formatDms(astro.moonSiderealLonDeg)} (${astro.moonRashiEn})'),
-          _KvRow('Ayanamsa (${astro.ayanamsaSpecId})', PanchangamFormatters.formatDms(astro.ayanamsaDeg)),
-          _KvRow('Synodic Moon Age', '${astro.synodicAgeDays.toStringAsFixed(2)} days'),
+          _KvRow(
+            pureTe ? 'గ్రెగోరియన్ తేదీ' : 'Gregorian Date',
+            pureTe
+                ? '${ec.day} ${PanchangamFormatters.monthsTe[ec.month - 1]} ${ec.year} '
+                    '(${ec.dayOfYear}వ దినము${ec.isLeapYear ? ' · లీపు సంవత్సరం' : ''})'
+                : '${ec.isoDate} (Day ${ec.dayOfYear}${ec.isLeapYear ? ' · Leap Year' : ''})',
+          ),
+          _KvRow(
+            pureTe ? 'వారము సంఖ్య' : 'ISO Week',
+            pureTe ? '${ec.isoWeekNumber}వ వారం' : 'Week ${ec.isoWeekNumber}',
+          ),
+          _KvRow(
+            pureTe ? 'సూర్య నిరయన రేఖాంశం' : 'Sun Sidereal λ',
+            '${PanchangamFormatters.formatDms(astro.sunSiderealLonDeg)} '
+            '(${pureTe ? astro.sunRashiTe : astro.sunRashiEn})',
+          ),
+          _KvRow(
+            pureTe ? 'చంద్ర నిరయన రేఖాంశం' : 'Moon Sidereal λ',
+            '${PanchangamFormatters.formatDms(astro.moonSiderealLonDeg)} '
+            '(${pureTe ? astro.moonRashiTe : astro.moonRashiEn})',
+          ),
+          _KvRow(
+            pureTe
+                ? 'అయనాంశం (${day.config.ayanamsaSpec.displayNameTe})'
+                : 'Ayanamsa (${astro.ayanamsaSpecId})',
+            PanchangamFormatters.formatDms(astro.ayanamsaDeg),
+          ),
+          _KvRow(
+            pureTe ? 'చంద్ర వయస్సు' : 'Synodic Moon Age',
+            pureTe
+                ? '${astro.synodicAgeDays.toStringAsFixed(2)} దినములు'
+                : '${astro.synodicAgeDays.toStringAsFixed(2)} days',
+          ),
           if (astro.sankramanaOnDateUtc != null)
             _KvRow(
-              'Solar Sankramana',
-              '${astro.sankramanaNameEn} at ${PanchangamFormatters.formatTime(astro.sankramanaOnDateUtc!, timezoneId: day.location.timezoneId, use24h: use24h)}',
+              pureTe ? 'సూర్య సంక్రమణం' : 'Solar Sankramana',
+              pureTe
+                  ? '${astro.sankramanaNameTe} — ${PanchangamFormatters.formatTime(astro.sankramanaOnDateUtc!, timezoneId: day.location.timezoneId, use24h: use24h, mode: mode)}'
+                  : '${astro.sankramanaNameEn} at ${PanchangamFormatters.formatTime(astro.sankramanaOnDateUtc!, timezoneId: day.location.timezoneId, use24h: use24h, mode: mode)}',
             ),
           _KvRow(
-            'Engine & ΔT',
-            '${astro.engineId} v${astro.engineVersion} · ΔT=${astro.deltaTSeconds.toStringAsFixed(2)}s (±${astro.deltaTUncertaintySeconds.toStringAsFixed(2)}s)',
+            pureTe ? 'గణన యంత్రం & ΔT' : 'Engine & ΔT',
+            pureTe
+                ? 'DE440s · ΔT=${astro.deltaTSeconds.toStringAsFixed(2)} సె. (±${astro.deltaTUncertaintySeconds.toStringAsFixed(2)} సె.)'
+                : '${astro.engineId} v${astro.engineVersion} · ΔT=${astro.deltaTSeconds.toStringAsFixed(2)}s (±${astro.deltaTUncertaintySeconds.toStringAsFixed(2)}s)',
           ),
           const SizedBox(height: 8),
           Align(
@@ -1959,7 +2172,11 @@ class _AstronomicalOverviewCard extends StatelessWidget {
                 );
               },
               icon: const Icon(Icons.science_outlined, size: 17),
-              label: const Text('Open Astronomical Debug Inspector'),
+              label: Text(
+                pureTe
+                    ? 'ఖగోళ సాంకేతిక వివరాలు తెరవండి'
+                    : 'Open Astronomical Debug Inspector',
+              ),
             ),
           ),
         ],

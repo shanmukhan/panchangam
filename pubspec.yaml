@@ -34,3 +34,4 @@ flutter:
   assets:
     - assets/ephemeris/de440s.bsp
     - assets/ephemeris/de440s.sha256
+    - assets/icon/app_icon.png

@@ -240,7 +240,10 @@ class SunArcWidget extends StatelessWidget {
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
                     ),
                     Text(
-                      PanchangamFormatters.formatDuration(astronomy.dinamana!),
+                      PanchangamFormatters.formatDuration(
+                        astronomy.dinamana!,
+                        languageMode,
+                      ),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,

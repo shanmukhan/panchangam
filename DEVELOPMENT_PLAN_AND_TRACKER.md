@@ -4,7 +4,7 @@
 **Architecture Baseline:** Revision 2.1 + Full End-to-End Flutter Implementation (`v0.1.0+1`)  
 **Branch:** `main`  
 **Related Documents:**
-- [DEVELOPMENT_ISSUES_LOG.md](DEVELOPMENT_ISSUES_LOG.md) — Chronological log of all 12 technical, packaging, UI & Web/Wasm issues encountered and resolved
+- [DEVELOPMENT_ISSUES_LOG.md](DEVELOPMENT_ISSUES_LOG.md) — Chronological log of all 17 technical, packaging, UI, localization & Web/Wasm issues encountered and resolved
 - [VALIDATION_REPORT.md](VALIDATION_REPORT.md) — Measured Spike 0 (`G1–G7`), multi-city 2026 benchmark, convention spreads & release APK 16 KB ELF audit
 - [ARCHITECTURE_REVIEW.md](ARCHITECTURE_REVIEW.md) — Independent audit of Revision 1 (`954c9d2`) vs. Revision 2
 - [docs/DESIGN_REVIEW.md](docs/DESIGN_REVIEW.md) — Revision 2 empirical audit & retractions (`R1–R13`) + [tools/oracle_spike/](tools/oracle_spike/README.md)
@@ -19,9 +19,9 @@
 
 | Metric | Current Value |
 | :--- | :--- |
-| **Overall Project Maturity** | **Live on `https://lahari.org/panchangam/` + Offline Android Release APK Verified (`94 MB`, 16 KB ELF PASS) + 29/29 Tests PASS** |
+| **Overall Project Maturity** | **Live on `https://lahari.org/panchangam/` + Pure-Telugu & Wall-Calendar UI + Custom Multi-Platform Icons + Offline Android Release APK (`16 KB ELF PASS`) + 30/30 Tests PASS** |
 | **Current Active Stage** | **Deployed to Raspberry Pi (`lahari.org/panchangam/`) · Pre-Play-Store Sign-Off (`DEC-01..06`, primary holiday PDFs)** |
-| **Static Analysis & Tests** | **`dart analyze` = 0 issues · `flutter test` = 29/29 PASS · `lib/calculation/` 100% Pure Dart** |
+| **Static Analysis & Tests** | **`dart analyze` = 0 issues · `flutter test` = 30/30 PASS · `lib/calculation/` 100% Pure Dart** |
 | **Spike 0 Gates (`G1–G7`)** | **7/7 PASS** (`G1 max 0.0022″`, `G2 max 0.016 s`, `G3 max 0.062 s`, `G4 2.6–3.0 µs`, `G5 8/8 .so 16 KB PASS`, `G6 PASS`, `G7 123 pkgs PASS`) |
 | **Google Play 16 KB ELF Mandate** | **VERIFIED PASS** — All 8 64-bit `.so` binaries in `app-release.apk` (including `libsqlite3.so` arm64-v8a & x86_64) are 16 KB aligned |
 | **Remaining Open Pre-Store Items** | **Human decisions (`DEC-01..06`)**, primary Gazette PDF transcription (`P3-07`), optional Noto Telugu TTF bundling, optional `Ed25519` remote holiday sync (`P5-03`), optional local notifications (`P5-04`) |
@@ -124,11 +124,11 @@ A complete end-to-end review across Revision 1 (`954c9d2`), Revision 2 (`docs/DE
 ### Phase 4: Flutter Material 3 UI/UX, Bilingual Localization & Riverpod State — `DONE (100%)`
 - [x] `P4-01` "Temple Gold & Celestial Indigo" Light/Dark M3 theme (`height: 1.45–1.48` Telugu-safe metrics) & tri-mode `TE/EN/Both` formatters — `DONE` *(optional: bundle `Noto Sans/Serif Telugu` TTFs)*
 - [x] `P4-02` Riverpod 3.x state layer (`panchangam_providers.dart`) with automatic `D-1`/`D+1` adjacent-day background prefetching — `DONE`
-- [x] `P4-03` **Home / Daily Panchangam Screen** (adaptive 2-column Bento layout, swipe navigation, Celestial Hero with `MoonPhaseOrb`, `SunArcWidget`, Festivals/Holidays Spotlight, Pancha Angas + Padas, filterable Muhurtham timeline, Astronomical Details) — `DONE`
-- [x] `P4-04` **Monthly & Yearly Calendar Screen** (`ఆ సో మం బు గు శు శ`, Tithi abbrevs, moon icons, indicator dots, Go-to-Date `1850–2149`) — `DONE`
+- [x] `P4-03` **Home / Daily Panchangam Screen** (full-width edge-to-edge scrolling, adaptive 1/2/3-column Bento layout up to `1680px`, swipe navigation, Celestial Hero with `MoonPhaseOrb`, `SunArcWidget`, Festivals/Holidays Spotlight, Pancha Angas + Padas, filterable Muhurtham timeline, Astronomical Details, 100% pure Telugu `నేఁడు`/`దినము`/`+1ది`/`తె.-రా.`/Telugu `అ` glyph) — `DONE`
+- [x] `P4-04` **Monthly Wall-Calendar & Yearly Calendar Screen** (authentic printed Telugu Panchangam wall-calendar cells with `25px` bold dates, Masam transition tags, Tithi & Nakshatram end times, daily Varjyam/festival pills, Monthly Festivals list, 1/11/21/end Sunrise-Sunset table, Weekly Rahu Kalam guide, Go-to-Date `1850–2149`) — `DONE`
 - [x] `P4-05` **Festivals & Government Holidays Explorer** (live Telugu/English search, Year stepper, Monthly Vratams toggle, National/Central/TG/AP/Bank filters, verification provenance badges) — `DONE`
 - [x] `P4-06` **Location Picker Sheet (GPS + Custom Coordinates + Favorites) & Settings / Convention Registry / NAIF Licenses Screen** — `DONE`
-- [x] `P4-07` End-to-end Flutter widget & responsive viewport tests (`test/widget_test.dart` passing across `360×800 @ 1.3×`, `412×915`, `960×1024`) — `DONE`
+- [x] `P4-07` End-to-end Flutter widget & responsive viewport tests (`test/widget_test.dart` passing across `360×800 @ 1.3×`, `412×915`, `960×1024`, `1600×960` including pure-Telugu zero-leakage & page-edge wheel scrolling) — `DONE`
 
 ### Phase 5: Prefetching, Offline Hardening & Optional Features — `IN_PROGRESS (2/5)`
 - [x] `P5-01` Adjacent-day `D-1`/`D+1` background prefetching in `dailyPanchangamProvider` — `DONE`
@@ -143,7 +143,7 @@ A complete end-to-end review across Revision 1 (`954c9d2`), Revision 2 (`docs/DE
 - [x] `P6-03` Automated release APK built (`app-release.apk`), `check_16kb_alignment.sh` **8/8 PASS**, `audit_licenses.py` **123/123 PASS** — `DONE`
 - [ ] `P6-04` Legal/counsel review (`DEC-06`) & primary holiday verification (`DEC-05` / `RG-03`) — `OPEN`
 - [x] `P6-05` Web deployment automation (`deploy/deploy-web.sh` + `rpi-setup` `/panchangam/` vhost + `panchangam-install-web`) deployed & verified live at `https://lahari.org/panchangam/` (`2026-12-25`); production `README.md` updated *(Play Store AAB signing config remains pre-Play-Store)* — `DONE (WEB)`
-- [x] `P6-06` Full `dart analyze` (0 issues), `flutter test` (29/29 PASS) & `flutter build apk --release` verified — `DONE`
+- [x] `P6-06` Full `dart analyze` (0 issues), `flutter test` (30/30 PASS) & `flutter build apk --release` verified — `DONE`
 
 ---
 

@@ -312,6 +312,7 @@ class FestivalOccurrence {
     required this.isMajor,
     required this.isBorderline,
     required this.nirnayaExplanation,
+    this.nirnayaExplanationTe,
     this.pujaWindowLabelEn,
     this.pujaWindowLabelTe,
     this.pujaStartUtc,
@@ -323,12 +324,13 @@ class FestivalOccurrence {
   final String nameEn;
   final String shortDescTe;
   final String shortDescEn;
-  final String observanceDateIso; // YYYY-MM-DD
+  final String observanceDateIso;
   final String category;
-  final String regionalApplicability; // ALL_TELUGU | TELANGANA | ANDHRA_PRADESH | PAN_INDIA
+  final String regionalApplicability;
   final bool isMajor;
   final bool isBorderline;
   final String nirnayaExplanation;
+  final String? nirnayaExplanationTe;
   final String? pujaWindowLabelEn;
   final String? pujaWindowLabelTe;
   final DateTime? pujaStartUtc;
@@ -431,7 +433,7 @@ class DailyPanchangam {
       );
 }
 
-/// Lightweight summary used by Monthly & Yearly Calendar grids.
+/// Rich daily summary used by the Telugu Wall-Calendar Monthly & Yearly grids.
 class MonthlyDaySummary {
   const MonthlyDaySummary({
     required this.date,
@@ -445,8 +447,26 @@ class MonthlyDaySummary {
     required this.hasFestival,
     required this.hasNationalHoliday,
     required this.hasStateHoliday,
+    this.samvatsaraTe = '',
+    this.samvatsaraEn = '',
+    this.pakshaAbbrevTe = '',
+    this.pakshaEn = '',
+    this.udayaTithiTe = '',
+    this.udayaTithiEn = '',
+    this.udayaTithiEndUtc,
+    this.udayaNakshatraTe = '',
+    this.udayaNakshatraEn = '',
+    this.udayaNakshatraEndUtc,
+    this.varjyamStartUtc,
+    this.varjyamEndUtc,
+    this.sunriseUtc,
+    this.sunsetUtc,
+    this.sankramanaNameTe,
+    this.sankramanaNameEn,
     this.primaryFestivalTe,
     this.primaryFestivalEn,
+    this.allFestivalsTe = const [],
+    this.allFestivalsEn = const [],
   });
 
   final DateTime date;
@@ -460,6 +480,26 @@ class MonthlyDaySummary {
   final bool hasFestival;
   final bool hasNationalHoliday;
   final bool hasStateHoliday;
+
+  final String samvatsaraTe;
+  final String samvatsaraEn;
+  final String pakshaAbbrevTe; // 'శు.' or 'బ.'
+  final String pakshaEn; // 'Shukla' or 'Krishna'
+  final String udayaTithiTe;
+  final String udayaTithiEn;
+  final DateTime? udayaTithiEndUtc;
+  final String udayaNakshatraTe;
+  final String udayaNakshatraEn;
+  final DateTime? udayaNakshatraEndUtc;
+  final DateTime? varjyamStartUtc;
+  final DateTime? varjyamEndUtc;
+  final DateTime? sunriseUtc;
+  final DateTime? sunsetUtc;
+  final String? sankramanaNameTe;
+  final String? sankramanaNameEn;
+
   final String? primaryFestivalTe;
   final String? primaryFestivalEn;
+  final List<String> allFestivalsTe;
+  final List<String> allFestivalsEn;
 }

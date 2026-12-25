@@ -125,14 +125,23 @@ enum StateHolidayScope {
 /// Makara Sankranti day assignment convention pack.
 enum SankrantiRulePack {
   /// Traditional Telugu almanac / Punya Kala next-day rule when Sankramana falls after Aparahna/Sunset.
-  teluguPunyaKala('TELUGU_PUNYA_KALA@1', 'Telugu Punya Kala (After Aparahna → Next Day)'),
+  teluguPunyaKala(
+    'TELUGU_PUNYA_KALA@1',
+    'Telugu Punya Kala (After Aparahna → Next Day)',
+    'తెలుగు పుణ్యకాల నియమం (అపరాహ్ణం తర్వాత → మరుసటి దినము)',
+  ),
 
   /// Strictly daytime before Sunset -> same day; after Sunset -> next day.
-  sunsetCutoff('SUNSET_CUTOFF@1', 'Strict Sunset Cut-off (Before Sunset → Same Day)');
+  sunsetCutoff(
+    'SUNSET_CUTOFF@1',
+    'Strict Sunset Cut-off (Before Sunset → Same Day)',
+    'సూర్యాస్తమయ నియమం (అస్తమయం లోపు → అదే దినము)',
+  );
 
-  const SankrantiRulePack(this.id, this.labelEn);
+  const SankrantiRulePack(this.id, this.labelEn, this.labelTe);
   final String id;
   final String labelEn;
+  final String labelTe;
 
   static SankrantiRulePack byId(String id) =>
       values.firstWhere((e) => e.id == id, orElse: () => teluguPunyaKala);

@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../calculation/astronomy/de440s_engine.dart';
 import '../../../core/utils/panchangam_formatters.dart';
+import '../../../domain/entities/convention_registry.dart';
 import '../../panchangam/application/panchangam_providers.dart';
 
 /// Developer Astronomical Debug Inspector showing exact NASA JPL DE440s values,
@@ -13,16 +16,25 @@ class DebugInspectorScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dailyAsync = ref.watch(dailyPanchangamProvider);
+    final mode = ref.watch(preferencesProvider).value?.languageMode ??
+        LanguageDisplayMode.bilingual;
+    final pureTe = mode == LanguageDisplayMode.telugu;
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Astronomical Debug Inspector'),
+        title: Text(
+          pureTe
+              ? 'ఖగోళ సాంకేతిక తనిఖీ (DE440s)'
+              : 'Astronomical Debug Inspector',
+        ),
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: dailyAsync.when(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final extra = math.max(0.0, (constraints.maxWidth - 1200.0) / 2.0);
+          final pad = EdgeInsets.fromLTRB(16 + extra, 16, 16 + extra, 28);
+
+          return dailyAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('Error: $e')),
             data: (day) {
@@ -38,45 +50,98 @@ class DebugInspectorScreen extends ConsumerWidget {
               );
 
               return ListView(
-                padding: const EdgeInsets.all(16),
+                padding: pad,
                 children: [
                   _InspectorCard(
-                    title: 'Ephemeris & Provenance',
+                    title: pureTe
+                        ? 'గణన యంత్రం & మూల ప్రమాణాలు'
+                        : 'Ephemeris & Provenance',
                     rows: [
-                      ('Engine ID', '${astro.engineId} v${astro.engineVersion}'),
-                      ('Kernel SHA-256', DE440sSpkEngine.expectedDe440sSha256),
-                      ('Civil Date', '${day.englishCalendar.isoDate} (EpochDay ${day.englishCalendar.epochDay})'),
-                      ('Location', '${loc.cityNameEn} (${loc.latitude}, ${loc.longitude}, elev=${loc.elevationM}m)'),
-                      ('IANA Timezone', loc.timezoneId),
-                      ('ΔT (TT − UT1)', '${astro.deltaTSeconds.toStringAsFixed(3)} s (±${astro.deltaTUncertaintySeconds.toStringAsFixed(2)} s)'),
-                      ('Borderline Bitmask', '0x${day.borderlineFlags.toRadixString(16)} (${day.borderlineFlags})'),
+                      (
+                        pureTe ? 'గణన యంత్రం' : 'Engine ID',
+                        '${astro.engineId} v${astro.engineVersion}'
+                      ),
+                      (
+                        pureTe ? 'కెర్నల్ SHA-256' : 'Kernel SHA-256',
+                        DE440sSpkEngine.expectedDe440sSha256
+                      ),
+                      (
+                        pureTe ? 'గ్రెగోరియన్ తేదీ' : 'Civil Date',
+                        '${day.englishCalendar.isoDate} (${day.englishCalendar.epochDay})'
+                      ),
+                      (
+                        pureTe ? 'ప్రాంతం' : 'Location',
+                        '${pureTe ? loc.cityNameTe : loc.cityNameEn} (${loc.latitude}, ${loc.longitude}, ${loc.elevationM}m)'
+                      ),
+                      (pureTe ? 'సమయ మండలి' : 'IANA Timezone', loc.timezoneId),
+                      (
+                        'ΔT (TT − UT1)',
+                        '${astro.deltaTSeconds.toStringAsFixed(3)} s (±${astro.deltaTUncertaintySeconds.toStringAsFixed(2)} s)'
+                      ),
+                      (
+                        pureTe ? 'సరిహద్దు బిట్‌మాస్క్' : 'Borderline Bitmask',
+                        '0x${day.borderlineFlags.toRadixString(16)} (${day.borderlineFlags})'
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   _InspectorCard(
-                    title: 'Ecliptic Positions at Local Sunrise',
+                    title: pureTe
+                        ? 'సూర్యోదయ సమయాన గ్రహ స్థితులు'
+                        : 'Ecliptic Positions at Local Sunrise',
                     rows: [
-                      ('Ayanamsa Spec', astro.ayanamsaSpecId),
-                      ('Ayanamsa Angle', '${astro.ayanamsaDeg.toStringAsFixed(6)}° (${PanchangamFormatters.formatDms(astro.ayanamsaDeg)})'),
-                      ('Sun Tropical λ', '${astro.sunTropicalLonDeg.toStringAsFixed(6)}°'),
-                      ('Sun Sidereal λ', '${astro.sunSiderealLonDeg.toStringAsFixed(6)}° (${astro.sunRashiEn})'),
-                      ('Moon Sidereal λ', '${astro.moonSiderealLonDeg.toStringAsFixed(6)}° (${astro.moonRashiEn})'),
-                      ('Moon Illumination', '${astro.moonIlluminationPercent.toStringAsFixed(2)}% (${astro.isWaxingMoon ? 'Waxing' : 'Waning'})'),
-                      ('Synodic Age', '${astro.synodicAgeDays.toStringAsFixed(4)} days'),
+                      (
+                        pureTe ? 'అయనాంశ ప్రమాణం' : 'Ayanamsa Spec',
+                        astro.ayanamsaSpecId
+                      ),
+                      (
+                        pureTe ? 'అయనాంశ కోణం' : 'Ayanamsa Angle',
+                        '${astro.ayanamsaDeg.toStringAsFixed(6)}° (${PanchangamFormatters.formatDms(astro.ayanamsaDeg)})'
+                      ),
+                      (
+                        pureTe ? 'సూర్య సాయన రేఖాంశం' : 'Sun Tropical λ',
+                        '${astro.sunTropicalLonDeg.toStringAsFixed(6)}°'
+                      ),
+                      (
+                        pureTe ? 'సూర్య నిరయన రేఖాంశం' : 'Sun Sidereal λ',
+                        '${astro.sunSiderealLonDeg.toStringAsFixed(6)}° (${pureTe ? astro.sunRashiTe : astro.sunRashiEn})'
+                      ),
+                      (
+                        pureTe ? 'చంద్ర నిరయన రేఖాంశం' : 'Moon Sidereal λ',
+                        '${astro.moonSiderealLonDeg.toStringAsFixed(6)}° (${pureTe ? astro.moonRashiTe : astro.moonRashiEn})'
+                      ),
+                      (
+                        pureTe ? 'చంద్ర ప్రకాశం' : 'Moon Illumination',
+                        '${astro.moonIlluminationPercent.toStringAsFixed(2)}%'
+                      ),
+                      (
+                        pureTe ? 'చంద్ర వయస్సు' : 'Synodic Age',
+                        astro.synodicAgeDays.toStringAsFixed(4)
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   _InspectorCard(
-                    title: 'Horizon Events (UTC & Local)',
+                    title: pureTe
+                        ? 'క్షితిజ ఉదయ-అస్తమయ సమయాలు (UTC)'
+                        : 'Horizon Events (UTC)',
                     rows: [
-                      ('Sunrise Status', astro.sunrise.status.name),
-                      ('Sunrise UTC', astro.sunrise.utcDateTime?.toIso8601String() ?? 'N/A'),
-                      ('Sunset Status', astro.sunset.status.name),
-                      ('Sunset UTC', astro.sunset.utcDateTime?.toIso8601String() ?? 'N/A'),
-                      ('Moonrise Status', astro.moonrise.status.name),
-                      ('Moonrise UTC', astro.moonrise.utcDateTime?.toIso8601String() ?? 'N/A'),
-                      ('Moonset Status', astro.moonset.status.name),
-                      ('Moonset UTC', astro.moonset.utcDateTime?.toIso8601String() ?? 'N/A'),
+                      (
+                        pureTe ? 'సూర్యోదయం UTC' : 'Sunrise UTC',
+                        astro.sunrise.utcDateTime?.toIso8601String() ?? '—'
+                      ),
+                      (
+                        pureTe ? 'సూర్యాస్తమయం UTC' : 'Sunset UTC',
+                        astro.sunset.utcDateTime?.toIso8601String() ?? '—'
+                      ),
+                      (
+                        pureTe ? 'చంద్రోదయం UTC' : 'Moonrise UTC',
+                        astro.moonrise.utcDateTime?.toIso8601String() ?? '—'
+                      ),
+                      (
+                        pureTe ? 'చంద్రాస్తమయం UTC' : 'Moonset UTC',
+                        astro.moonset.utcDateTime?.toIso8601String() ?? '—'
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -87,7 +152,9 @@ class DebugInspectorScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Canonical Profile Key (Cache Isolation)',
+                            pureTe
+                                ? 'క్యాష్ ప్రొఫైల్ కీ'
+                                : 'Canonical Profile Key (Cache Isolation)',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleSmall
@@ -109,8 +176,8 @@ class DebugInspectorScreen extends ConsumerWidget {
                 ],
               );
             },
-          ),
-        ),
+          );
+        },
       ),
     );
   }
