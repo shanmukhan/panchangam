@@ -1,0 +1,147 @@
+# Telugu Panchangam — Development Issues & Root-Cause Log
+
+**Project:** Telugu Panchangam (`తెలుగు పంచాంగం`)  
+**Repository:** `/Volumes/data/Development/Projects/panchangam`  
+**Live Web Deployment:** `https://lahari.org/panchangam/`  
+**Last Updated:** 2026-12-25  
+
+This dedicated log records **every technical, astronomical, packaging, UI, and deployment issue** encountered during the development of Telugu Panchangam, along with its exact symptom, root-cause diagnosis, applied fix, and permanent automated regression guard.
+
+> For architectural review findings (`F-01`–`F-15`) and phase milestones, see [DEVELOPMENT_PLAN_AND_TRACKER.md](DEVELOPMENT_PLAN_AND_TRACKER.md) and [ARCHITECTURE_REVIEW.md](ARCHITECTURE_REVIEW.md).
+
+---
+
+## Summary Table
+
+| ID | Phase / Stage | Area | Severity | Status | Short Summary |
+| :---: | :--- | :--- | :---: | :---: | :--- |
+| **ISS-01** | Phase 1 Review | Astronomy Engine | CRITICAL | `RESOLVED` | Legacy `jpl_moshier_ephemeris_dart` Moshier solar `7.1″` EMB error & 4 KB `.so` ELF page alignment failure |
+| **ISS-02** | Phase 1b Rev 2.1 | Lunar Calendar | CRITICAL | `RESOLVED` | Off-by-one Amanta lunar month index formula (`(R_start + 1) mod 12` returned `0..11` instead of `1..12`) |
+| **ISS-03** | Phase 1b Rev 2.1 | SQLite Schema | HIGH | `RESOLVED` | Four SQLite DDL bugs (`NULL != NULL` in `astro_event_cache`, same-day `national_holidays`, FK delete, missing table) |
+| **ISS-04** | Spike 0 Setup | Pub Dependency Solver | MEDIUM | `RESOLVED` | `flutter pub get` version conflict between standalone `test: any`, `flutter_test`, and `drift_dev ^2.35.0` |
+| **ISS-05** | Spike 0 Oracle | Skyfield Moonrise | HIGH | `RESOLVED` | Passing `horizon_degrees=-34/60` to Skyfield `find_risings` disabled dynamic lunar angular semidiameter |
+| **ISS-06** | Spike 0 Tests | DE440s Range Edge | LOW | `RESOLVED` | `OutOfRange` unit test initially used JD `2506350.0` (inside DE440s `2150-01-22` coverage) |
+| **ISS-07** | Spike 0 Audit | License Scanner | MEDIUM | `RESOLVED` | False positives on Flutter SDK internal packages and `MPL-2.0` secondary-license boilerplate text |
+| **ISS-08** | Phase 3 Data | Drift Codegen Collision | LOW | `RESOLVED` | Name collision on `FestivalOccurrence` between Drift-generated row class and domain entity |
+| **ISS-09** | Phase 4 UI | Pure-Dart Layering | MEDIUM | `RESOLVED` | `EphemerisAssetLoader` (`package:flutter/services.dart`) initially placed inside pure-Dart `lib/calculation/` |
+| **ISS-10** | Phase 4 Widget QA | Responsive Layout & Startup | HIGH | `RESOLVED` | `RenderFlex` overflows at `360dp @ 1.3×` text scale + eager `IndexedStack` mounting all 4 tabs on cold start |
+| **ISS-11** | Phase 6 Android | APK Packaging | MEDIUM | `RESOLVED` | Unconfigured `.bsp` compression and 16 KB JNI packaging flags in `android/app/build.gradle.kts` |
+| **ISS-12** | Web Deployment (`lahari.org`) | Drift / SQLite Wasm ABI | **CRITICAL** | **`RESOLVED`** | **`LinkError: import object field 'xFileSize64' is not a Function` on `https://lahari.org/panchangam/`** |
+
+---
+
+## Detailed Issue Records
+
+### ISS-01 — Legacy Moshier Engine `7.1″` Solar Error & 4 KB ELF Alignment Failure
+- **Stage:** Phase 1 Architecture Audit
+- **Symptom:** The originally proposed `jpl_moshier_ephemeris_dart` package exhibited up to `7.1″` solar longitude error (~2.8 minutes Solar Sankramana drift), broken `jme_rise_trans` horizon flags, non-isolate-safe C globals, and prebuilt 4 KB-aligned Android `.so` libraries incompatible with Google Play's February 1, 2027 16 KB page-size mandate.
+- **Root Cause:** Default Moshier mode omitted the Earth-to-EMB lunar reflex ($\approx 6.44'' \sin\Delta\lambda$) and shipped old NDK binaries.
+- **Fix:** Replaced completely with a **100% pure-Dart NASA JPL DE440s DAF/SPK Type-2 engine** (`lib/calculation/astronomy/`).
+- **Regression Guard:** `test/unit/astronomy/spike0_qualification_test.dart` (`G1 max 0.0022″`) and `tools/check_16kb_alignment.sh` (`8/8` `.so` 16 KB aligned).
+
+---
+
+### ISS-02 — Off-by-One Amanta Lunar Month Formula
+- **Stage:** Phase 1b Specification Reconciliation
+- **Symptom:** Draft formula `(R_start + 1) mod 12` produced `0` for Phalguna (`R_start = 11`, Meena) instead of `1..12` (`1 = Chaitra .. 12 = Phalguna`).
+- **Root Cause:** Mixed 0-based modulo output with 1-based Telugu month table indices.
+- **Fix:** Corrected to `((R_start + 1) % 12) + 1` in `lib/calculation/lunar_calendar/amanta_month_resolver.dart`, plus explicit dual-month (*Yugma*) support for Kshaya Masam.
+- **Regression Guard:** Unit tests covering Ugadi 2026, Adhika Jyeshtha 2026, and the 1982–1983 Kshaya Masam (`test/unit/panchangam/panchangam_and_festivals_test.dart`).
+
+---
+
+### ISS-03 — SQLite Schema Uniqueness & Foreign-Key Defects
+- **Stage:** Phase 1b / Phase 3 Database Design
+- **Symptom:**
+  1. `astro_event_cache` nullable `ayanamsa_spec_id` allowed duplicate rows because `NULL != NULL` in SQLite `UNIQUE` indexes.
+  2. `national_holidays` `UNIQUE(holiday_date, category, region_scope)` rejected two distinct central holidays falling on the same date.
+  3. Deleting a custom user location failed if referenced by `calculation_profiles.location_id`.
+- **Fix:** Used non-null `'NONE'` sentinel in `AstroEventCache`, included `nameEn` in `NationalHolidays` unique key, and set `onDelete: KeyAction.setNull` on `CalculationProfiles.locationId` in `lib/data/database/app_database.dart`.
+- **Regression Guard:** `test/unit/data/database_and_repository_test.dart` (explicitly tests all 3 cases).
+
+---
+
+### ISS-04 — Dart Pub Dependency Conflict (`test` vs `drift_dev`)
+- **Stage:** Spike 0 Project Initialization
+- **Symptom:** `flutter pub get` failed when `test: any` was listed alongside `flutter_test` and `drift_dev: ^2.35.0` (`analyzer >=13.0.0` vs Flutter SDK pinned `test_api 0.7.11`).
+- **Root Cause:** Standalone `package:test` pulled a newer `test_api` incompatible with Flutter `3.44.6`'s `flutter_test` SDK pin.
+- **Fix:** Removed redundant standalone `test: any` from `pubspec.yaml` (`flutter_test` re-exports `test`, `group`, `expect`).
+- **Regression Guard:** Clean `flutter pub get` and locked `pubspec.lock`.
+
+---
+
+### ISS-05 — Skyfield Oracle Moonrise Dynamic Semidiameter Trap
+- **Stage:** Spike 0 Golden Fixture Generation
+- **Symptom:** Initial golden Moonrise/Moonset oracle diverged by ~60 seconds from topocentric upper-limb lunar rise/set.
+- **Root Cause:** Passing `horizon_degrees = -34.0 / 60.0` to `skyfield.almanac.find_risings` overrode Skyfield's built-in dynamic lunar angular radius (`arcsin(R_moon / distance)`), computing lunar center instead of upper limb.
+- **Fix:** Passed `horizon_degrees=None` for the Moon in `tools/generate_golden_fixtures.py` so Skyfield uses exact topocentric upper limb + `34′` refraction + dynamic lunar radius, matching `lib/calculation/astronomy/horizon_solver.dart` to within **`0.062 s` max** across 544 events.
+- **Regression Guard:** `Spike 0 Gate G3` in `test/unit/astronomy/spike0_qualification_test.dart`.
+
+---
+
+### ISS-06 — Spike 0 `OutOfRange` Test Boundary JD Typo
+- **Stage:** Spike 0 Qualification Testing
+- **Symptom:** `EphemerisOutOfRangeException` test did not throw for `JD 2506350.0`.
+- **Root Cause:** `de440s.bsp` extends to `2150-01-22` (`JD 2506398.5`), so `2506350.0` was legitimately in range.
+- **Fix:** Updated out-of-range test instant to `JD 2506410.0` (`2150-02-02`).
+- **Regression Guard:** `spike0_qualification_test.dart` upper/lower bound tests.
+
+---
+
+### ISS-07 — SPDX License Audit False Positives on SDK & MPL-2.0 Boilerplate
+- **Stage:** Spike 0 Gate `G7`
+- **Symptom:** `tools/audit_licenses.py` flagged `flutter_localizations`/`sky_engine` (no per-subfolder `LICENSE` file) and Linux transitive `MPL-2.0` packages (`dbus`, `geoclue`, `gsettings`) whose Exhibit B text mentions the words "GPL/AGPL" under Secondary Licenses incompatibilities.
+- **Fix:** Added Flutter SDK root `LICENSE` resolution and checked primary license header titles (first 25 lines) while strictly rejecting actual GPL/AGPL/LGPL licenses.
+- **Regression Guard:** `python3 tools/audit_licenses.py` (123/123 packages audited, 0 copyleft).
+
+---
+
+### ISS-08 — Drift Generated Row Class Name Collision (`FestivalOccurrence`)
+- **Stage:** Phase 3 Repository Wiring
+- **Symptom:** `ambiguous_import` analyzer error in `panchangam_repository.dart` because Drift table `FestivalOccurrences` generated data class `FestivalOccurrence`, colliding with domain entity `FestivalOccurrence`.
+- **Fix:** Used `import '../database/app_database.dart' hide FestivalOccurrence;` in `lib/data/repositories/panchangam_repository.dart`.
+- **Regression Guard:** `dart analyze` (`0` issues).
+
+---
+
+### ISS-09 — Pure-Dart Layer Purity (`EphemerisAssetLoader` Location)
+- **Stage:** Phase 4 Architecture Hygiene
+- **Symptom:** `ephemeris_asset_loader.dart` imported `package:flutter/services.dart` while residing in `lib/calculation/astronomy/`.
+- **Fix:** Moved asset loading to `lib/data/datasources/ephemeris_asset_loader.dart` (with `ephemeris_loader_io.dart` and `ephemeris_loader_web.dart`), keeping `lib/calculation/` **100% pure Dart** with zero Flutter or Drift imports.
+- **Regression Guard:** Verified `grep -rn "package:flutter\|package:drift" lib/calculation/` returns empty.
+
+---
+
+### ISS-10 — Responsive `360dp @ 1.3×` Overflows & Eager `IndexedStack` Cold-Start Load
+- **Stage:** Phase 4 Widget & Accessibility QA
+- **Symptom:**
+  1. `test/widget_test.dart` at `360×800` with `1.3×` text scale caught horizontal `RenderFlex` overflows in `_MuhurthamRow`, `SunArcWidget`, `CalendarScreen` month/year controls, and `SettingsScreen` `_DropdownTile`.
+  2. `IndexedStack` mounted all 4 tabs on frame 1, computing the full 31-day Month Grid and 365-day Festival scan simultaneously on app launch and keeping background `CircularProgressIndicator` animations alive.
+- **Fix:**
+  1. Replaced rigid `Row` layouts with `Expanded`/`Flexible` and `Wrap` across `home_panchangam_screen.dart`, `celestial_widgets.dart`, `calendar_screen.dart`, and `settings_screen.dart`.
+  2. Switched `PanchangamAdaptiveShell` (`lib/app/app.dart`) from eager `IndexedStack` to lazy `switch (activeTab)` rendering so Calendar and Festivals compute on demand.
+- **Regression Guard:** `test/widget_test.dart` runs on `360×800 @ 1.3×`, `412×915`, and `960×1024` viewports asserting `tester.takeException() == null`.
+
+---
+
+### ISS-11 — Android Release APK `.bsp` Double Compression & 16 KB Packaging Config
+- **Stage:** Phase 6 Android Release Build
+- **Symptom:** Default Gradle settings attempted to deflate binary IEEE-754 `de440s.bsp` and lacked explicit `useLegacyPackaging = false` for 16 KB page alignment.
+- **Fix:** Added `androidResources { noCompress += "bsp" }` and `packaging { jniLibs { useLegacyPackaging = false } }` in `android/app/build.gradle.kts`.
+- **Regression Guard:** `./tools/check_16kb_alignment.sh build/app/outputs/flutter-apk/app-release.apk` (`8/8` 64-bit `.so` binaries PASS 16 KB alignment).
+
+---
+
+### ISS-12 — Web `LinkError: import object field 'xFileSize64' is not a Function` (`lahari.org/panchangam/`)
+- **Stage:** Production Web Deployment (`https://lahari.org/panchangam/`, 2026-12-25)
+- **Symptom:** Opening `https://lahari.org/panchangam/` rendered the adaptive app shell, header (`హైదరాబాద్ · Hyderabad`, `Fri, 25 Dec 2026`, `తె+En`), and NavigationRail, but failed when opening the Drift Wasm SQLite database with:
+  ```text
+  Unable to compute Panchangam for this date.
+  LinkError: import object field 'xFileSize64' is not a Function
+  ```
+- **Root Cause:** `web/sqlite3.wasm` had been copied from `drift-2.36.0/extension/devtools/build/sqlite3.wasm`, which was compiled against a newer `sqlite3` (`3.9.x`, where the WASM VFS bridge renamed `dart.xFileSize` → `dart.xFileSize64`). However, `pubspec.lock` resolved `sqlite3 3.5.2`, whose `DartBridgeCallbacks` (`sqlite3-3.5.2/lib/src/wasm/injected_values.dart:228`) exports `dart.xFileSize` — causing V8 `WebAssembly.instantiate` inside `drift_worker.js` to fail linking.
+- **Fix:**
+  1. Replaced `web/sqlite3.wasm` with the official release artifact matching the exact lockfile version (`https://github.com/simolus3/sqlite3.dart/releases/download/sqlite3-3.5.2/sqlite3.wasm`, `731 KB`, importing `dart.xFileSize`).
+  2. Added versioned query parameters in `AppDatabase` (`sqlite3.wasm?v=3.5.2` and `drift_worker.js?v=2.36.0-r2`) in `lib/data/database/app_database.dart` so existing browser `SharedWorker` instances and HTTP/ServiceWorker caches immediately load the fixed worker & Wasm binary on refresh without requiring manual site-data clearing.
+  3. Created `tools/verify_sqlite3_wasm.mjs` and wired it into `deploy/deploy-web.sh` to parse `.dart_tool/package_config.json`, verify all `@JSExport` symbols in `package:sqlite3`, and execute `new WebAssembly.Instance(...)` in Node V8 before every web build/deploy.
+- **Regression Guard:** `node tools/verify_sqlite3_wasm.mjs` (enforced automatically in `deploy/deploy-web.sh`).

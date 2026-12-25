@@ -32,6 +32,9 @@ if [[ ! -f "web/sqlite3.wasm" ]]; then
   exit 1
 fi
 
+log "Verifying web/sqlite3.wasm ABI compatibility against resolved package:sqlite3..."
+node tools/verify_sqlite3_wasm.mjs
+
 log "Compiling Drift Web Worker (web/drift_worker.js)..."
 dart compile js -O4 tools/drift_worker.dart -o web/drift_worker.js
 rm -f web/drift_worker.js.deps web/drift_worker.js.map

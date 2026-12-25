@@ -366,8 +366,8 @@ class AppDatabase extends _$AppDatabase {
               driftDatabase(
                 name: 'telugu_panchangam_v2',
                 web: DriftWebOptions(
-                  sqlite3Wasm: Uri.parse('sqlite3.wasm'),
-                  driftWorker: Uri.parse('drift_worker.js'),
+                  sqlite3Wasm: Uri.parse('sqlite3.wasm?v=3.5.2'),
+                  driftWorker: Uri.parse('drift_worker.js?v=2.36.0-r2'),
                 ),
               ),
         );

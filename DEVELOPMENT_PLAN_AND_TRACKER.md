@@ -4,6 +4,7 @@
 **Architecture Baseline:** Revision 2.1 + Full End-to-End Flutter Implementation (`v0.1.0+1`)  
 **Branch:** `main`  
 **Related Documents:**
+- [DEVELOPMENT_ISSUES_LOG.md](DEVELOPMENT_ISSUES_LOG.md) — Chronological log of all 12 technical, packaging, UI & Web/Wasm issues encountered and resolved
 - [VALIDATION_REPORT.md](VALIDATION_REPORT.md) — Measured Spike 0 (`G1–G7`), multi-city 2026 benchmark, convention spreads & release APK 16 KB ELF audit
 - [ARCHITECTURE_REVIEW.md](ARCHITECTURE_REVIEW.md) — Independent audit of Revision 1 (`954c9d2`) vs. Revision 2
 - [docs/DESIGN_REVIEW.md](docs/DESIGN_REVIEW.md) — Revision 2 empirical audit & retractions (`R1–R13`) + [tools/oracle_spike/](tools/oracle_spike/README.md)

@@ -31,6 +31,7 @@ python3 tools/audit_licenses.py
 ## Documentation & Tracking
 
 - [**Development Plan, Bug Registry & Progress Tracker**](DEVELOPMENT_PLAN_AND_TRACKER.md) — live source of truth for status, gates, and pre-store sign-offs
+- [**Development Issues & Root-Cause Log**](DEVELOPMENT_ISSUES_LOG.md) — chronological log of all 12 technical/packaging/deployment issues, root causes, fixes & regression guards
 - [**Astronomical & Release Validation Report**](VALIDATION_REPORT.md) — measured Spike 0 (`G1–G7`), 6-city 2026 benchmarks & 16 KB ELF verification
 - [Independent Architecture Review](ARCHITECTURE_REVIEW.md) & [Design Review (Revision 2)](docs/DESIGN_REVIEW.md)
 - [Calculation Engine Evaluation](docs/CALCULATION_ENGINE_EVALUATION.md) · [Technical Design](docs/TECHNICAL_DESIGN.md) · [Database Design](docs/DATABASE_DESIGN.md) · [Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
