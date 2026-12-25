@@ -32,6 +32,8 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
 | **ISS-15** | Production UI Polish | Classical Telugu Diction | MEDIUM | `RESOLVED` | Loanword `రోజు` / `ఈ రోజు` replaced throughout codebase with pure Telugu `దినము` / `నేఁడు` |
 | **ISS-16** | Production UI Polish | Wall-Calendar Redesign | HIGH | `RESOLVED` | Tiny unreadable calendar cell text & empty box space replaced with authentic printed Telugu Wall-Calendar layout + companion panels |
 | **ISS-17** | Production UI Polish | Multi-Platform Branding | MEDIUM | `RESOLVED` | Default Flutter placeholder icons replaced with custom Surya-Chandra celestial emblem across Web, Android (adaptive), iOS & macOS |
+| **ISS-18** | Production UI Polish | WebApp Layout & Typography | MEDIUM | `RESOLVED` | Moved Location & Language into left `NavigationRail` on desktop/web, clubbed Calendar toolbar & Samvatsaram banner rows, highlighted weekday header blocks, and increased WebApp calendar/sidebar fonts |
+| **ISS-19** | Production Navigation | Browser / Android Back | HIGH | `RESOLVED` | Clicking Back after drilling into a Calendar date exited `/panchangam/` to `lahari.org`; added `MaterialApp.router` URL history (`#/calendar`, `#/day/YYYY-MM-DD`) + in-app Back pill |
 
 ---
 
@@ -206,3 +208,27 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
   - Android legacy + round mipmaps (`mdpi`..`xxxhdpi`) **and** Android 8+ API 26 Adaptive Icons (`mipmap-anydpi-v26/ic_launcher.xml` + `drawable-*/ic_launcher_foreground.png` + `#151B2F` `@color/ic_launcher_background`).
   - All 15 iOS `AppIcon.appiconset` opaque RGB PNGs and all 7 macOS Big Sur+ squircle `AppIcon.appiconset` PNGs.
 - **Regression Guard:** `python3 tools/generate_app_icons.py` + `flutter build web` & `flutter build apk --release`.
+
+---
+
+### ISS-18 — Sidebar Location/Language Dock, Compact Calendar Headers, Highlighted Weekdays & Larger WebApp Fonts
+- **Stage:** Post-Deployment WebApp Density & Legibility Polish (2026-12-25)
+- **Symptom:**
+  1. Location & Language occupied a dedicated top row on `HomePanchangamScreen` even on wide desktop screens that already have a left `NavigationRail`.
+  2. Calendar screen spent 4 stacked header bands above the grid (title + Go-to-Date, Month/Year + stepper, two-line maroon Samvatsaram banner, low-contrast beige weekday strip) and desktop WebApp cell/sidebar fonts still had room to be larger.
+- **Fix:**
+  1. Placed compact Location (`location_picker_button`) & Language (`language_cycle_chip`) quick-switchers in `NavigationRail.trailing` (`>= 720px`) while keeping them in the mobile top header (`< 720px`) in `lib/app/app.dart` and `lib/features/home/presentation/home_panchangam_screen.dart`.
+  2. Merged the Calendar top toolbar (`పంచాంగ క్యాలెండర్` · `నెల|సంవత్సరం` · `< డిసెంబర్ 2026 >` · `తేదీకి వెళ్ళండి`) and the maroon Samvatsaram banner into compact single rows on `>= 760px` screens in `lib/features/calendar/presentation/calendar_screen.dart`.
+  3. Highlighted weekday headers with deep Kumkuma red (`ఆది`) and Celestial Indigo (`సోమ–శని`) background blocks (`15px` bold text on wide web) and enlarged WebApp calendar cell (`30px` dates, `14px` Tithi, `13.5px` Nakshatra, `12.5px` Varjyam/festivals) and companion sidebar typography (`15.5px` titles, `13.5px` rows).
+- **Regression Guard:** Wide desktop (`1600×960`) and `360×800 @ 1.3×` responsive checks in `test/widget_test.dart`.
+
+---
+
+### ISS-19 — Browser & Android Back Button Exiting `/panchangam/` After Calendar Date Drill-Down
+- **Stage:** Post-Deployment Navigation QA (`https://lahari.org/panchangam/`, 2026-12-25)
+- **Symptom:** Opening a specific date from `క్యాలెండర్` (Calendar) mutated `activeTabProvider` without pushing a route/history entry, so pressing the browser Back button (`←`) left `/panchangam/` entirely and returned to `https://lahari.org/` instead of returning inside the app.
+- **Fix:**
+  1. Added `CalendarViewMonthNotifier`, `DetailReturnTabNotifier`, and `AppNavigationController` in `lib/features/panchangam/application/panchangam_providers.dart`.
+  2. Upgraded `TeluguPanchangamApp` (`lib/app/app.dart`) to `MaterialApp.router` with lightweight built-in `RouterDelegate` & `RouteInformationParser` pushing bookmarkable URL fragments (`#/`, `#/calendar`, `#/day/YYYY-MM-DD?from=calendar`, `#/festivals`, `#/settings`).
+  3. Added an in-app `← క్యాలెండర్` / `← పండుగలు` Back button (`Key('detail_back_button')`) on date drill-downs so both in-app Back and browser/Android Back return cleanly to Calendar (preserving the exact viewed month) and then to `నేఁడు` (Today).
+- **Regression Guard:** Calendar → Date Detail → Back-to-Calendar navigation assertion in `test/widget_test.dart`.

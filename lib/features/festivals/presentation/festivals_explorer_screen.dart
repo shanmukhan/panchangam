@@ -50,8 +50,7 @@ class _FestivalsExplorerScreenState
         int.parse(parts[1]),
         int.parse(parts[2]),
       );
-      ref.read(selectedDateProvider.notifier).setDate(d);
-      ref.read(activeTabProvider.notifier).setTab(0);
+      ref.read(appNavigationProvider.notifier).openDateDetail(d, fromTab: 2);
     }
   }
 

@@ -173,6 +173,21 @@ void main() {
     expect(find.textContaining('వారపు రాహుకాలం'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    // Location & Language controls live in left NavigationRail on wide web (1 each, accessible from Calendar too!)
+    expect(find.byKey(const Key('location_picker_button')), findsOneWidget);
+    expect(find.byKey(const Key('language_cycle_chip')), findsOneWidget);
+
+    // Tap a date in Calendar -> opens detailed Panchangam with Back-to-Calendar button
+    await tester.tap(find.byKey(const Key('cal_day_1985_10_13')));
+    await waitForAsyncRender(tester);
+    expect(find.byKey(const Key('detail_back_button')), findsOneWidget);
+    expect(find.byKey(const Key('date_picker_pill')), findsOneWidget);
+
+    // Clicking Back returns cleanly to Calendar (exact month preserved), not exiting app
+    await tester.tap(find.byKey(const Key('detail_back_button')));
+    await waitForAsyncRender(tester);
+    expect(find.byKey(const Key('cal_day_1985_10_13')), findsOneWidget);
+
     // Switch to Festivals ('పండుగలు') and verify pure Telugu date badges & kala-vyapti windows
     await tester.tap(find.text('పండుగలు'));
     await waitForAsyncRender(tester);

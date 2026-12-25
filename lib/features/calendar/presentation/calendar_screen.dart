@@ -30,53 +30,35 @@ class CalendarScreen extends ConsumerStatefulWidget {
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   bool _yearMode = false;
-  late int _viewYear;
-  late int _viewMonth;
-
-  @override
-  void initState() {
-    super.initState();
-    final sel = ref.read(selectedDateProvider);
-    _viewYear = sel.year;
-    _viewMonth = sel.month;
-  }
 
   void _stepMonth(int delta) {
-    final dt = DateTime.utc(_viewYear, _viewMonth + delta, 1);
-    final clampedYear = dt.year.clamp(1850, 2149);
-    setState(() {
-      _viewYear = clampedYear;
-      _viewMonth = dt.month;
-    });
+    ref.read(calendarViewMonthProvider.notifier).stepMonth(delta);
   }
 
   void _stepYear(int delta) {
-    setState(() {
-      _viewYear = (_viewYear + delta).clamp(1850, 2149);
-    });
+    ref.read(calendarViewMonthProvider.notifier).stepYear(delta);
   }
 
-  Future<void> _goToDateDialog() async {
+  Future<void> _goToDateDialog(int viewYear, int viewMonth) async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: DateTime(_viewYear, _viewMonth, 1),
+      initialDate: DateTime(viewYear, viewMonth, 1),
       firstDate: DateTime(1850, 1, 1),
       lastDate: DateTime(2149, 12, 31),
     );
     if (picked != null) {
-      setState(() {
-        _viewYear = picked.year;
-        _viewMonth = picked.month;
-        _yearMode = false;
-      });
-      ref.read(selectedDateProvider.notifier).setDate(picked);
-      ref.read(activeTabProvider.notifier).setTab(0);
+      ref
+          .read(calendarViewMonthProvider.notifier)
+          .setYearMonth(picked.year, picked.month);
+      setState(() => _yearMode = false);
+      ref
+          .read(appNavigationProvider.notifier)
+          .openDateDetail(picked, fromTab: 1);
     }
   }
 
   void _openDay(DateTime date) {
-    ref.read(selectedDateProvider.notifier).setDate(date);
-    ref.read(activeTabProvider.notifier).setTab(0);
+    ref.read(appNavigationProvider.notifier).openDateDetail(date, fromTab: 1);
   }
 
   static EdgeInsets _responsivePagePadding(double viewportWidth,
@@ -100,30 +82,88 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final loc =
         ref.watch(activeLocationProvider).value ?? GeoLocation.hyderabad;
     final selectedDate = ref.watch(selectedDateProvider);
+    final (viewYear, viewMonth) = ref.watch(calendarViewMonthProvider);
     final pureTe = mode == LanguageDisplayMode.telugu;
 
     final stepperLabel = _yearMode
-        ? '$_viewYear'
+        ? '$viewYear'
         : pureTe
-            ? '${PanchangamFormatters.monthsTe[_viewMonth - 1]} $_viewYear'
-            : '${PanchangamFormatters.monthsShortEn[_viewMonth - 1]} $_viewYear';
+            ? '${PanchangamFormatters.monthsTe[viewMonth - 1]} $viewYear'
+            : '${PanchangamFormatters.monthsShortEn[viewMonth - 1]} $viewYear';
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
-        final headerPad = _responsivePagePadding(w, top: 10, bottom: 8);
-        final bodyPad = _responsivePagePadding(w, top: 4, bottom: 28);
+        final isCompactSingleRowToolbar = w >= 760;
+        final headerPad = _responsivePagePadding(w, top: 8, bottom: 6);
+        final bodyPad = _responsivePagePadding(w, top: 2, bottom: 24);
+
+        final modeSegmented = SegmentedButton<bool>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(
+            visualDensity: VisualDensity.compact,
+          ),
+          segments: [
+            ButtonSegment<bool>(
+              value: false,
+              label: Text(pureTe ? 'నెల' : 'Month'),
+              icon: const Icon(Icons.calendar_view_month_rounded, size: 16),
+            ),
+            ButtonSegment<bool>(
+              value: true,
+              label: Text(pureTe ? 'సంవత్సరం' : 'Year'),
+              icon: const Icon(Icons.grid_view_rounded, size: 16),
+            ),
+          ],
+          selected: {_yearMode},
+          onSelectionChanged: (s) => setState(() => _yearMode = s.first),
+        );
+
+        final stepperControls = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton.filledTonal(
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _yearMode ? _stepYear(-1) : _stepMonth(-1),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              stepperLabel,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _yearMode ? _stepYear(1) : _stepMonth(1),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+          ],
+        );
+
+        final goToDateButton = FilledButton.tonalIcon(
+          key: const Key('calendar_goto_date_button'),
+          style: FilledButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+          ),
+          onPressed: () => _goToDateDialog(viewYear, viewMonth),
+          icon: const Icon(Icons.event_available_rounded, size: 17),
+          label: Text(
+            pureTe ? 'తేదీకి వెళ్ళండి' : 'Go to Date',
+          ),
+        );
 
         return Column(
           children: [
             Padding(
               padding: headerPad,
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
+              child: isCompactSingleRowToolbar
+                  ? Row(
+                      children: [
+                        Text(
                           PanchangamFormatters.primaryText(
                             'పంచాంగ క్యాలెండర్',
                             'Panchangam Calendar',
@@ -131,89 +171,71 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           ),
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
-                      ),
-                      FilledButton.tonalIcon(
-                        key: const Key('calendar_goto_date_button'),
-                        onPressed: _goToDateDialog,
-                        icon:
-                            const Icon(Icons.event_available_rounded, size: 17),
-                        label: Text(
-                          pureTe ? 'తేదీకి వెళ్ళండి' : 'Go to Date',
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Center(
+                            child: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 12,
+                              runSpacing: 6,
+                              children: [
+                                modeSegmented,
+                                stepperControls,
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      SegmentedButton<bool>(
-                        showSelectedIcon: false,
-                        segments: [
-                          ButtonSegment<bool>(
-                            value: false,
-                            label: Text(pureTe ? 'నెల' : 'Month'),
-                            icon: const Icon(Icons.calendar_view_month_rounded,
-                                size: 16),
-                          ),
-                          ButtonSegment<bool>(
-                            value: true,
-                            label: Text(pureTe ? 'సంవత్సరం' : 'Year'),
-                            icon: const Icon(Icons.grid_view_rounded, size: 16),
-                          ),
-                        ],
-                        selected: {_yearMode},
-                        onSelectionChanged: (s) =>
-                            setState(() => _yearMode = s.first),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton.filledTonal(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () =>
-                                _yearMode ? _stepYear(-1) : _stepMonth(-1),
-                            icon: const Icon(Icons.chevron_left_rounded),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            stepperLabel,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton.filledTonal(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () =>
-                                _yearMode ? _stepYear(1) : _stepMonth(1),
-                            icon: const Icon(Icons.chevron_right_rounded),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                        const SizedBox(width: 12),
+                        goToDateButton,
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                PanchangamFormatters.primaryText(
+                                  'పంచాంగ క్యాలెండర్',
+                                  'Panchangam Calendar',
+                                  mode,
+                                ),
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            ),
+                            goToDateButton,
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            modeSegmented,
+                            stepperControls,
+                          ],
+                        ),
+                      ],
+                    ),
             ),
             Expanded(
               child: _yearMode
                   ? _YearOverviewGrid(
-                      year: _viewYear,
+                      year: viewYear,
                       mode: mode,
                       padding: bodyPad,
-                      onSelectMonth: (m) => setState(() {
-                        _viewMonth = m;
-                        _yearMode = false;
-                      }),
+                      onSelectMonth: (m) {
+                        ref
+                            .read(calendarViewMonthProvider.notifier)
+                            .setYearMonth(viewYear, m);
+                        setState(() => _yearMode = false);
+                      },
                     )
                   : _MonthCalendarBody(
-                      year: _viewYear,
-                      month: _viewMonth,
+                      year: viewYear,
+                      month: viewMonth,
                       mode: mode,
                       use24h: use24h,
                       timezoneId: loc.timezoneId,
@@ -288,11 +310,13 @@ class _MonthCalendarBody extends ConsumerWidget {
       data: (summaries) {
         if (summaries.isEmpty) return const SizedBox.shrink();
 
-        final showSidebarBeside = viewportWidth >= 1240;
+        final showSidebarBeside = viewportWidth >= 1200;
+        final isSingleRowBanner = viewportWidth >= 760;
         final gridAreaWidth =
             showSidebarBeside ? viewportWidth * 0.73 - 14 : viewportWidth;
         final approxCellWidth = (gridAreaWidth - 30) / 7.0;
         final isRichDesktopCell = approxCellWidth >= 88;
+        final isWideWebCell = approxCellWidth >= 135;
 
         final firstDay = DateTime.utc(year, month, 1);
         final leadingBlanks = firstDay.weekday % 7; // Sun=0..Sat=6
@@ -328,6 +352,7 @@ class _MonthCalendarBody extends ConsumerWidget {
           leadingBlanks: leadingBlanks,
           totalCells: totalCells,
           isRichDesktopCell: isRichDesktopCell,
+          isWideWebCell: isWideWebCell,
           approxCellWidth: approxCellWidth,
         );
 
@@ -336,17 +361,21 @@ class _MonthCalendarBody extends ConsumerWidget {
           mode: mode,
           use24h: use24h,
           timezoneId: timezoneId,
+          isWideWeb: isWideWebCell,
           onTapDay: onTapDay,
         );
 
         return ListView(
           padding: padding,
           children: [
-            // Traditional Telugu Wall-Calendar Banner Header
+            // Traditional Telugu Wall-Calendar Banner Header (single compact row on tablet/web!)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+              padding: EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: isSingleRowBanner ? 10 : 12,
+              ),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(16),
                 gradient: const LinearGradient(
                   colors: [
                     Color(0xFF6B1E14),
@@ -357,25 +386,56 @@ class _MonthCalendarBody extends ConsumerWidget {
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFF6B1E14).withValues(alpha: 0.22),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
                   ),
                 ],
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
+              child: isSingleRowBanner
+                  ? Row(
+                      children: [
+                        Text(
+                          bannerTitle,
+                          style: const TextStyle(
+                            color: Color(0xFFFDE68A),
+                            fontSize: 21,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.4,
+                            height: 1.25,
+                          ),
+                        ),
+                        Container(
+                          width: 1.5,
+                          height: 20,
+                          margin: const EdgeInsets.symmetric(horizontal: 14),
+                          color: const Color(0xFFFDE68A).withValues(alpha: 0.45),
+                        ),
+                        Expanded(
+                          child: Text(
+                            bannerSubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFFFFBEB),
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           bannerTitle,
                           style: const TextStyle(
                             color: Color(0xFFFDE68A),
-                            fontSize: 22,
+                            fontSize: 20,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.4,
-                            height: 1.3,
+                            height: 1.28,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -385,16 +445,13 @@ class _MonthCalendarBody extends ConsumerWidget {
                             color: Color(0xFFFFFBEB),
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            height: 1.4,
+                            height: 1.38,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             if (showSidebarBeside)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,52 +478,77 @@ class _MonthCalendarBody extends ConsumerWidget {
     required int leadingBlanks,
     required int totalCells,
     required bool isRichDesktopCell,
+    required bool isWideWebCell,
     required double approxCellWidth,
   }) {
     const weekFullTe = ['ఆది', 'సోమ', 'మంగళ', 'బుధ', 'గురు', 'శుక్ర', 'శని'];
     const weekShortTe = ['ఆ', 'సో', 'మం', 'బు', 'గు', 'శు', 'శ'];
     const weekEn = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final now = DateTime.now();
-    // Balanced aspect ratio so cells fit Tithi, Nakshatra & Varjyam crisply without vast empty whitespace.
-    final aspectRatio = isRichDesktopCell
-        ? (approxCellWidth >= 145 ? 1.16 : 0.98)
-        : 0.72;
+    // Balanced aspect ratio so larger 30px date + 14px Tithi/Nakshatra/Varjyam breathe cleanly.
+    final aspectRatio = isWideWebCell
+        ? 1.12
+        : isRichDesktopCell
+            ? 0.96
+            : 0.72;
 
     return Column(
       children: [
-        // Styled Weekday Header Strip
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xFF1F2742)
-                : const Color(0xFFEDE2D0),
-            borderRadius: BorderRadius.circular(12),
-          ),
+        // High-Contrast Color-Coded Weekday Header Strip (Printed Wall-Calendar Style)
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
           child: Row(
             children: [
               for (var i = 0; i < 7; i++)
                 Expanded(
-                  child: Center(
-                    child: Text(
-                      switch (mode) {
-                        LanguageDisplayMode.english => weekEn[i],
-                        LanguageDisplayMode.telugu => isRichDesktopCell
-                            ? weekFullTe[i]
-                            : weekShortTe[i],
-                        LanguageDisplayMode.bilingual => isRichDesktopCell
-                            ? '${weekFullTe[i]} · ${weekEn[i]}'
-                            : '${weekShortTe[i]}\n${weekEn[i]}',
-                      },
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: isRichDesktopCell ? 13 : 11,
-                        fontWeight: FontWeight.w800,
-                        color: i == 0
-                            ? PanchangamTheme.kumkuma
-                            : cs.onSurface,
-                        height: 1.25,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      vertical: isWideWebCell ? 10 : 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: i == 0
+                          ? (isDark
+                              ? const Color(0xFFC62828)
+                              : const Color(0xFFB71C1C))
+                          : (isDark
+                              ? const Color(0xFF283766)
+                              : const Color(0xFF1D2B53)),
+                      border: i > 0
+                          ? Border(
+                              left: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                width: 1,
+                              ),
+                            )
+                          : null,
+                    ),
+                    child: Center(
+                      child: Text(
+                        switch (mode) {
+                          LanguageDisplayMode.english => weekEn[i],
+                          LanguageDisplayMode.telugu => isRichDesktopCell
+                              ? weekFullTe[i]
+                              : weekShortTe[i],
+                          LanguageDisplayMode.bilingual => isRichDesktopCell
+                              ? '${weekFullTe[i]} · ${weekEn[i]}'
+                              : '${weekShortTe[i]}\n${weekEn[i]}',
+                        },
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: isWideWebCell
+                              ? 15
+                              : isRichDesktopCell
+                                  ? 13.5
+                                  : 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.3,
+                          color: i == 0
+                              ? Colors.white
+                              : const Color(0xFFFDE68A),
+                          height: 1.25,
+                        ),
                       ),
                     ),
                   ),
@@ -513,6 +595,7 @@ class _MonthCalendarBody extends ConsumerWidget {
               use24h: use24h,
               timezoneId: timezoneId,
               isRichDesktop: isRichDesktopCell,
+              isWideWeb: isWideWebCell,
               showMasaTag: showMasaTag,
               masaShortTagTe:
                   _shortMasaTagTe(s.teluguMonthIndex, s.isAdhikaMasam),
@@ -571,6 +654,7 @@ class _WallCalendarDayCell extends StatelessWidget {
     required this.use24h,
     required this.timezoneId,
     required this.isRichDesktop,
+    required this.isWideWeb,
     required this.showMasaTag,
     required this.masaShortTagTe,
     required this.isSelected,
@@ -583,6 +667,7 @@ class _WallCalendarDayCell extends StatelessWidget {
   final bool use24h;
   final String timezoneId;
   final bool isRichDesktop;
+  final bool isWideWeb;
   final bool showMasaTag;
   final String masaShortTagTe;
   final bool isSelected;
@@ -714,32 +799,36 @@ class _WallCalendarDayCell extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (showMasaTag)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? Colors.white.withValues(alpha: 0.22)
-                                : PanchangamTheme.kumkuma
-                                    .withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            mode == LanguageDisplayMode.english
-                                ? TeluguMasterData
-                                    .teluguMonths[
-                                        (s.teluguMonthIndex - 1).clamp(0, 11)]
-                                    .$2
-                                    .substring(0, 4)
-                                : masaShortTagTe,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
                               color: isSelected
-                                  ? Colors.white
-                                  : PanchangamTheme.kumkuma,
+                                  ? Colors.white.withValues(alpha: 0.22)
+                                  : PanchangamTheme.kumkuma
+                                      .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              mode == LanguageDisplayMode.english
+                                  ? TeluguMasterData
+                                      .teluguMonths[
+                                          (s.teluguMonthIndex - 1).clamp(0, 11)]
+                                      .$2
+                                      .substring(0, 4)
+                                  : masaShortTagTe,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: isWideWeb ? 12 : 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: isSelected
+                                    ? Colors.white
+                                    : PanchangamTheme.kumkuma,
+                              ),
                             ),
                           ),
                         )
@@ -767,12 +856,13 @@ class _WallCalendarDayCell extends StatelessWidget {
                               ),
                           ],
                         ),
+                      const SizedBox(width: 4),
                       const Spacer(),
                       if (s.isPournami || s.isAmavasya) ...[
                         Container(
-                          width: 13,
-                          height: 13,
-                          margin: const EdgeInsets.only(top: 4, right: 5),
+                          width: isWideWeb ? 15 : 13,
+                          height: isWideWeb ? 15 : 13,
+                          margin: const EdgeInsets.only(top: 5, right: 5),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: s.isPournami
@@ -784,7 +874,7 @@ class _WallCalendarDayCell extends StatelessWidget {
                               color: s.isPournami
                                   ? const Color(0xFFB45309)
                                   : Colors.white54,
-                              width: 1.2,
+                              width: 1.3,
                             ),
                           ),
                         ),
@@ -792,7 +882,7 @@ class _WallCalendarDayCell extends StatelessWidget {
                       Text(
                         '${s.date.day}',
                         style: TextStyle(
-                          fontSize: 25,
+                          fontSize: isWideWeb ? 30 : 25,
                           fontWeight: FontWeight.w900,
                           color: dateNumColor,
                           height: 1.0,
@@ -801,13 +891,13 @@ class _WallCalendarDayCell extends StatelessWidget {
                     ],
                   ),
                   const Spacer(),
-                  // Line 1: Tithi + End Time (bold & crisp)
+                  // Line 1: Tithi + End Time (large, bold & crisp)
                   Text(
                     '$tithiWithPaksha $tithiEndStr'.trim(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: isWideWeb ? 14 : 12.5,
                       fontWeight: FontWeight.w700,
                       color: detailPrimaryColor,
                       height: 1.28,
@@ -819,7 +909,7 @@ class _WallCalendarDayCell extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: isWideWeb ? 13.5 : 11.5,
                       fontWeight: FontWeight.w600,
                       color: detailSecondaryColor,
                       height: 1.28,
@@ -828,23 +918,23 @@ class _WallCalendarDayCell extends StatelessWidget {
                   // Line 3: Festival Pill (if present) OR Varjyam Window
                   if (festName != null && festName.isNotEmpty)
                     Container(
-                      margin: const EdgeInsets.only(top: 2),
+                      margin: const EdgeInsets.only(top: 3),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1.5,
+                        horizontal: 6,
+                        vertical: 2,
                       ),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? Colors.white.withValues(alpha: 0.20)
-                            : PanchangamTheme.kumkuma.withValues(alpha: 0.13),
-                        borderRadius: BorderRadius.circular(5),
+                            : PanchangamTheme.kumkuma.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         festName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: isWideWeb ? 12.5 : 11,
                           fontWeight: FontWeight.w800,
                           color: isSelected
                               ? const Color(0xFFFDE68A)
@@ -859,9 +949,9 @@ class _WallCalendarDayCell extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w500,
-                        color: detailSecondaryColor.withValues(alpha: 0.9),
+                        fontSize: isWideWeb ? 12.5 : 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: detailSecondaryColor.withValues(alpha: 0.92),
                         height: 1.25,
                       ),
                     ),
@@ -966,6 +1056,7 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
     required this.mode,
     required this.use24h,
     required this.timezoneId,
+    required this.isWideWeb,
     required this.onTapDay,
   });
 
@@ -973,12 +1064,25 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
   final LanguageDisplayMode mode;
   final bool use24h;
   final String timezoneId;
+  final bool isWideWeb;
   final ValueChanged<DateTime> onTapDay;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final pureTe = mode == LanguageDisplayMode.telugu;
+    final panelTitleStyle = Theme.of(context).textTheme.titleSmall?.copyWith(
+          fontSize: isWideWeb ? 15.5 : 14,
+          fontWeight: FontWeight.w800,
+        );
+    final panelBodyStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+          fontSize: isWideWeb ? 13.5 : 12,
+          fontWeight: FontWeight.w600,
+        );
+    final panelSubStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+          fontSize: isWideWeb ? 13.5 : 12,
+          color: cs.onSurfaceVariant,
+        );
 
     // Collect all notable days (Festivals + Sankramanas + Pournami + Amavasya)
     final notableDays = summaries.where((s) =>
@@ -1017,9 +1121,7 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                           'Festivals & Notable Days',
                           mode,
                         ),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                        style: panelTitleStyle,
                       ),
                     ),
                   ],
@@ -1038,8 +1140,8 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            width: 28,
-                            height: 24,
+                            width: isWideWeb ? 32 : 28,
+                            height: isWideWeb ? 26 : 24,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: cs.primaryContainer,
@@ -1048,7 +1150,7 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                             child: Text(
                               '${s.date.day}',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: isWideWeb ? 13.5 : 12,
                                 fontWeight: FontWeight.w800,
                                 color: cs.onPrimaryContainer,
                               ),
@@ -1058,10 +1160,7 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                           Expanded(
                             child: Text(
                               _describeNotableDay(s),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(fontWeight: FontWeight.w600),
+                              style: panelBodyStyle,
                             ),
                           ),
                         ],
@@ -1092,9 +1191,7 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                           'Sunrise & Sunset Table',
                           mode,
                         ),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                        style: panelTitleStyle,
                       ),
                     ),
                   ],
@@ -1109,7 +1206,10 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                         style: Theme.of(context)
                             .textTheme
                             .labelSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                            ?.copyWith(
+                              fontSize: isWideWeb ? 13 : 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                       ),
                     ),
                     Expanded(
@@ -1119,7 +1219,10 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                         style: Theme.of(context)
                             .textTheme
                             .labelSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                            ?.copyWith(
+                              fontSize: isWideWeb ? 13 : 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                       ),
                     ),
                     Expanded(
@@ -1130,7 +1233,10 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                         style: Theme.of(context)
                             .textTheme
                             .labelSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                            ?.copyWith(
+                              fontSize: isWideWeb ? 13 : 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                       ),
                     ),
                   ],
@@ -1138,17 +1244,16 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                 const SizedBox(height: 6),
                 for (final i in sampleIndices)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    padding: const EdgeInsets.symmetric(vertical: 3.5),
                     child: Row(
                       children: [
                         Expanded(
                           flex: 2,
                           child: Text(
                             '${summaries[i].date.day}',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(fontWeight: FontWeight.w800),
+                            style: panelBodyStyle?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                         Expanded(
@@ -1162,7 +1267,7 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                                     mode: mode,
                                   )
                                 : '—',
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: panelBodyStyle,
                           ),
                         ),
                         Expanded(
@@ -1177,7 +1282,7 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                                   )
                                 : '—',
                             textAlign: TextAlign.end,
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: panelBodyStyle,
                           ),
                         ),
                       ],
@@ -1206,9 +1311,7 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                           'Weekly Rahu Kalam Guide',
                           mode,
                         ),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                        style: panelTitleStyle,
                       ),
                     ),
                   ],
@@ -1224,23 +1327,34 @@ class _WallCalendarCompanionPanels extends StatelessWidget {
                   ('శనివారం', 'Saturday', 'ఉ. 9:00 – 10:30', '09:00 AM – 10:30 AM'),
                 ])
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2.5),
+                    padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          mode == LanguageDisplayMode.english ? row.$2 : row.$1,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                        Expanded(
+                          flex: 5,
+                          child: Text(
+                            mode == LanguageDisplayMode.english
+                                ? row.$2
+                                : row.$1,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: panelBodyStyle?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                        Text(
-                          mode == LanguageDisplayMode.english ? row.$4 : row.$3,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          flex: 6,
+                          child: Text(
+                            mode == LanguageDisplayMode.english
+                                ? row.$4
+                                : row.$3,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: panelSubStyle,
+                          ),
                         ),
                       ],
                     ),

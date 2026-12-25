@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/app.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
 import '../../../core/widgets/telugu_language_glyph.dart';
@@ -68,6 +69,9 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
     final location =
         ref.watch(activeLocationProvider).value ?? GeoLocation.hyderabad;
     final dailyAsync = ref.watch(dailyPanchangamProvider);
+    final returnTab = ref.watch(detailReturnTabProvider);
+    final showTopLocationAndLanguage =
+        MediaQuery.sizeOf(context).width < PanchangamAdaptiveShell.railBreakpoint;
 
     final now = DateTime.now();
     final isToday = selectedDate.year == now.year &&
@@ -101,11 +105,21 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
                 isToday: isToday,
                 location: location,
                 mode: mode,
+                showLocationAndLanguage: showTopLocationAndLanguage,
+                returnTab: returnTab,
+                onBackToOrigin: returnTab == null
+                    ? null
+                    : () =>
+                        ref.read(appNavigationProvider.notifier).handleBack(),
                 onPrev: () =>
                     ref.read(selectedDateProvider.notifier).previousDay(),
                 onNext: () => ref.read(selectedDateProvider.notifier).nextDay(),
-                onToday: () =>
-                    ref.read(selectedDateProvider.notifier).goToday(),
+                onToday: () {
+                  ref.read(selectedDateProvider.notifier).goToday();
+                  if (returnTab != null) {
+                    ref.read(appNavigationProvider.notifier).selectTab(0);
+                  }
+                },
                 onPickDate: () => _pickDate(selectedDate),
                 onOpenLocation: () => showLocationPickerSheet(context),
                 onCycleLanguage: () =>
@@ -347,6 +361,9 @@ class _StickyDateLocationHeader extends StatelessWidget {
     required this.isToday,
     required this.location,
     required this.mode,
+    required this.showLocationAndLanguage,
+    required this.returnTab,
+    required this.onBackToOrigin,
     required this.onPrev,
     required this.onNext,
     required this.onToday,
@@ -360,6 +377,9 @@ class _StickyDateLocationHeader extends StatelessWidget {
   final bool isToday;
   final GeoLocation location;
   final LanguageDisplayMode mode;
+  final bool showLocationAndLanguage;
+  final int? returnTab;
+  final VoidCallback? onBackToOrigin;
   final VoidCallback onPrev;
   final VoidCallback onNext;
   final VoidCallback onToday;
@@ -370,10 +390,16 @@ class _StickyDateLocationHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final pureTe = mode == LanguageDisplayMode.telugu;
     final langLabel = switch (mode) {
       LanguageDisplayMode.bilingual => 'తె+En',
       LanguageDisplayMode.telugu => 'తెలుగు',
       LanguageDisplayMode.english => 'EN',
+    };
+    final backLabel = switch (returnTab) {
+      1 => pureTe ? 'క్యాలెండర్' : 'Calendar',
+      2 => pureTe ? 'పండుగలు' : 'Festivals',
+      _ => pureTe ? 'వెనుకకు' : 'Back',
     };
 
     return Material(
@@ -382,68 +408,83 @@ class _StickyDateLocationHeader extends StatelessWidget {
         padding: padding,
         child: Column(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    key: const Key('location_picker_button'),
-                    onTap: onOpenLocation,
-                    borderRadius: BorderRadius.circular(14),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.location_on_rounded,
-                            size: 18,
-                            color: cs.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              PanchangamFormatters.inlineText(
-                                location.cityNameTe,
-                                location.cityNameEn,
-                                mode,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+            if (showLocationAndLanguage) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      key: const Key('location_picker_button'),
+                      onTap: onOpenLocation,
+                      borderRadius: BorderRadius.circular(14),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.location_on_rounded,
+                              size: 18,
+                              color: cs.primary,
                             ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ],
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                PanchangamFormatters.inlineText(
+                                  location.cityNameTe,
+                                  location.cityNameEn,
+                                  mode,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                ActionChip(
-                  key: const Key('language_cycle_chip'),
-                  visualDensity: VisualDensity.compact,
-                  avatar: TeluguLanguageGlyph(
-                    size: 19,
-                    color: cs.primary,
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    key: const Key('language_cycle_chip'),
+                    visualDensity: VisualDensity.compact,
+                    avatar: TeluguLanguageGlyph(
+                      size: 19,
+                      color: cs.primary,
+                    ),
+                    label: Text(langLabel),
+                    onPressed: onCycleLanguage,
                   ),
-                  label: Text(langLabel),
-                  onPressed: onCycleLanguage,
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
             Row(
               children: [
+                if (onBackToOrigin != null) ...[
+                  FilledButton.tonalIcon(
+                    key: const Key('detail_back_button'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: onBackToOrigin,
+                    icon: const Icon(Icons.arrow_back_rounded, size: 17),
+                    label: Text(backLabel),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 IconButton.filledTonal(
                   key: const Key('prev_day_button'),
                   tooltip: mode == LanguageDisplayMode.telugu
