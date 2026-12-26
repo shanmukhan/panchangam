@@ -150,6 +150,18 @@ void main() {
     expect(find.textContaining('నుండి'), findsWidgets);
     expect(find.textContaining('(+1ది)'), findsWidgets);
 
+    // Verify Telugu Samasa compound Masam grammar (భాద్రపద మాసం, not భాద్రపదం మాసం)
+    // and SelectionArea text selection/copy support
+    expect(find.text('భాద్రపద మాసం'), findsOneWidget);
+    expect(find.text('భాద్రపదం మాసం'), findsNothing);
+    expect(find.byType(SelectionArea), findsOneWidget);
+
+    // Verify dual Sun+Moon East -> West sky arc legend & compass directions
+    expect(find.text('తూర్పు →'), findsOneWidget);
+    expect(find.text('→ పడమర'), findsOneWidget);
+    expect(find.text('సూర్యుడు'), findsOneWidget);
+    expect(find.text('చంద్రుడు'), findsOneWidget);
+
     // Test pointer mouse-wheel scrolling near the far right page edge (x = 1585)
     final scrollableFinder = find.byType(Scrollable).first;
     final scrollState = tester.state<ScrollableState>(scrollableFinder);

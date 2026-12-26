@@ -34,6 +34,7 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
 | **ISS-17** | Production UI Polish | Multi-Platform Branding | MEDIUM | `RESOLVED` | Default Flutter placeholder icons replaced with custom Surya-Chandra celestial emblem across Web, Android (adaptive), iOS & macOS |
 | **ISS-18** | Production UI Polish | WebApp Layout & Typography | MEDIUM | `RESOLVED` | Moved Location & Language into left `NavigationRail` on desktop/web, clubbed Calendar toolbar & Samvatsaram banner rows, highlighted weekday header blocks, and increased WebApp calendar/sidebar fonts |
 | **ISS-19** | Production Navigation | Browser / Android Back | HIGH | `RESOLVED` | Clicking Back after drilling into a Calendar date exited `/panchangam/` to `lahari.org`; added `MaterialApp.router` URL history (`#/calendar`, `#/day/YYYY-MM-DD`) + in-app Back pill |
+| **ISS-20** | Production UI Polish | Sky Arc, Grammar & Copy | MEDIUM | `RESOLVED` | Added East→West direction & dual Sun+Moon paths, fixed live-vs-static Sun orb jump across days, corrected Telugu/English Masam compound grammar (`మార్గశిర మాసం`), and enabled global `SelectionArea` copy |
 
 ---
 
@@ -232,3 +233,18 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
   2. Upgraded `TeluguPanchangamApp` (`lib/app/app.dart`) to `MaterialApp.router` with lightweight built-in `RouterDelegate` & `RouteInformationParser` pushing bookmarkable URL fragments (`#/`, `#/calendar`, `#/day/YYYY-MM-DD?from=calendar`, `#/festivals`, `#/settings`).
   3. Added an in-app `← క్యాలెండర్` / `← పండుగలు` Back button (`Key('detail_back_button')`) on date drill-downs so both in-app Back and browser/Android Back return cleanly to Calendar (preserving the exact viewed month) and then to `నేఁడు` (Today).
 - **Regression Guard:** Calendar → Date Detail → Back-to-Calendar navigation assertion in `test/widget_test.dart`.
+
+---
+
+### ISS-20 — Sun/Moon Sky Arc Direction & Live-vs-Static Orb, Masam Compound Grammar & Text Copy
+- **Stage:** Post-Deployment Astronomy Visualization & Polish QA (2026-12-26)
+- **Symptom:**
+  1. `సూర్య & చంద్ర గమనం` arc showed only the Sun's curve without East→West direction labels or a lunar path.
+  2. Past/future dates drew a glowing Sun orb at midday (`0.5` fallback) with no label, making the orb appear to jump abruptly from midday (yesterday) to early morning left (today).
+  3. Combining month names with `మాసం`/`Masam` displayed `మార్గశిరం మాసం` / `Margasiram Masam` instead of grammatically proper Samasa `మార్గశిర మాసం` / `Margasira Masam`.
+  4. Text on Web/Desktop could not be selected or copied with mouse drag.
+- **Fix:**
+  1. Upgraded `SunArcWidget` (`lib/features/panchangam/presentation/widgets/celestial_widgets.dart`) with explicit **`తూర్పు →` / `→ పడమర`** direction labels, directional chevrons, dual paths (`సూర్యుడు` solid gold curve + `చంద్రుడు` dashed indigo curve), and strict live sky markers (`ప్రస్తుత స్థానం` / `రాత్రి సమయం` + live Moon marker when above horizon) ONLY when viewing Today (`isToday`), versus a clean static Solar Noon (`మధ్యాహ్నం`) reference tick on past/future dates.
+  2. Added `fullMasaWithLabelTe` / `fullMasaWithLabelEn` on `TeluguCalendarInfo` (`lib/domain/entities/panchangam_entities.dart`) dropping trailing `ం`/`m` before `మాసం`/`Masam` (all 12 months + Adhika/Kshaya) and updated Hero + Calendar banner stems.
+  3. Wrapped active pages (`lib/app/app.dart`) and `DebugInspectorScreen` in `SelectionArea` and restricted `HomePanchangamScreen` horizontal day-swipe `GestureDetector` to `PointerDeviceKind.touch` so mouse dragging cleanly selects and copies text.
+- **Regression Guard:** `SelectionArea`, `భాద్రపద మాసం` compound grammar, and East→West dual-path assertions in `test/widget_test.dart`.

@@ -29,12 +29,13 @@ class DebugInspectorScreen extends ConsumerWidget {
               : 'Astronomical Debug Inspector',
         ),
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final extra = math.max(0.0, (constraints.maxWidth - 1200.0) / 2.0);
-          final pad = EdgeInsets.fromLTRB(16 + extra, 16, 16 + extra, 28);
+      body: SelectionArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final extra = math.max(0.0, (constraints.maxWidth - 1200.0) / 2.0);
+            final pad = EdgeInsets.fromLTRB(16 + extra, 16, 16 + extra, 28);
 
-          return dailyAsync.when(
+            return dailyAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('Error: $e')),
             data: (day) {
@@ -177,7 +178,8 @@ class DebugInspectorScreen extends ConsumerWidget {
               );
             },
           );
-        },
+          },
+        ),
       ),
     );
   }

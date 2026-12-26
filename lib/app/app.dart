@@ -412,7 +412,9 @@ class PanchangamAdaptiveShell extends ConsumerWidget {
                   ),
                   const VerticalDivider(width: 1),
                   Expanded(
-                    child: buildActivePage(),
+                    child: SelectionArea(
+                      child: buildActivePage(),
+                    ),
                   ),
                 ],
               ),
@@ -422,7 +424,9 @@ class PanchangamAdaptiveShell extends ConsumerWidget {
 
         return Scaffold(
           body: SafeArea(
-            child: buildActivePage(),
+            child: SelectionArea(
+              child: buildActivePage(),
+            ),
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: activeTab,

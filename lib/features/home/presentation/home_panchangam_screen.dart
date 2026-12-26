@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -80,6 +81,9 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      // Restrict horizontal day-swipe to touch screens so desktop/web mouse
+      // dragging cleanly selects and copies text via SelectionArea!
+      supportedDevices: const {PointerDeviceKind.touch},
       onHorizontalDragEnd: (details) {
         final v = details.primaryVelocity ?? 0;
         if (v < -350) {
@@ -232,6 +236,7 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
                                         day: day,
                                         mode: mode,
                                         use24h: use24h,
+                                        isToday: isToday,
                                         onJumpDate: (d) => ref
                                             .read(selectedDateProvider.notifier)
                                             .setDate(d),
@@ -271,6 +276,7 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
                                         day: day,
                                         mode: mode,
                                         use24h: use24h,
+                                        isToday: isToday,
                                         onJumpDate: (d) => ref
                                             .read(selectedDateProvider.notifier)
                                             .setDate(d),
@@ -320,6 +326,7 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
                               day: day,
                               mode: mode,
                               use24h: use24h,
+                              isToday: isToday,
                               onJumpDate: (d) => ref
                                   .read(selectedDateProvider.notifier)
                                   .setDate(d),
@@ -660,8 +667,8 @@ class _CelestialHeroCard extends StatelessWidget {
                         children: [
                           Text(
                             PanchangamFormatters.primaryText(
-                              '${tc.fullMasaTe} మాసం',
-                              '${tc.fullMasaEn} Masam',
+                              tc.fullMasaWithLabelTe,
+                              tc.fullMasaWithLabelEn,
                               mode,
                             ),
                             style: const TextStyle(
@@ -704,7 +711,7 @@ class _CelestialHeroCard extends StatelessWidget {
                       ),
                       if (mode == LanguageDisplayMode.bilingual)
                         Text(
-                          '${tc.fullMasaEn} Masam · ${tc.pakshaEn}',
+                          '${tc.fullMasaWithLabelEn} · ${tc.pakshaEn}',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.78),
                             fontSize: 13,
@@ -1635,12 +1642,14 @@ class _SunMoonCelestialCard extends StatelessWidget {
     required this.day,
     required this.mode,
     required this.use24h,
+    required this.isToday,
     required this.onJumpDate,
   });
 
   final DailyPanchangam day;
   final LanguageDisplayMode mode;
   final bool use24h;
+  final bool isToday;
   final ValueChanged<DateTime> onJumpDate;
 
   @override
@@ -1677,6 +1686,7 @@ class _SunMoonCelestialCard extends StatelessWidget {
               timezoneId: tzId,
               use24h: use24h,
               languageMode: mode,
+              isToday: isToday,
             ),
             const Divider(height: 24),
             Row(

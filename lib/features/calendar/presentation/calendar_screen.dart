@@ -281,9 +281,11 @@ class _MonthCalendarBody extends ConsumerWidget {
   static String _masaLabel(int idx, bool adhika, LanguageDisplayMode mode) {
     final m = TeluguMasterData.teluguMonths[(idx - 1).clamp(0, 11)];
     if (mode == LanguageDisplayMode.english) {
-      return adhika ? 'Adhika ${m.$2}' : m.$2;
+      final stem = m.$2.endsWith('m') ? m.$2.substring(0, m.$2.length - 1) : m.$2;
+      return adhika ? 'Adhika $stem' : stem;
     }
-    return adhika ? 'అధిక ${m.$1}' : m.$1;
+    final stem = m.$1.endsWith('ం') ? m.$1.substring(0, m.$1.length - 1) : m.$1;
+    return adhika ? 'అధిక $stem' : stem;
   }
 
   static String _shortMasaTagTe(int idx, bool adhika) {

@@ -181,6 +181,12 @@ class TeluguCalendarInfo {
   final String? intraDayTransitionNoteTe;
   final String? intraDayTransitionNoteEn;
 
+  static String _dropTrailingAnusvaraTe(String s) =>
+      s.endsWith('ం') ? s.substring(0, s.length - 1) : s;
+
+  static String _dropTrailingMEn(String s) =>
+      s.endsWith('m') ? s.substring(0, s.length - 1) : s;
+
   String get fullMasaTe {
     if (isAdhikaMasam) return 'అధిక $teluguMonthTe';
     if (isKshayaMasam && secondaryTeluguMonthTe != null) {
@@ -195,6 +201,28 @@ class TeluguCalendarInfo {
       return 'Kshaya $teluguMonthEn–$secondaryTeluguMonthEn';
     }
     return teluguMonthEn;
+  }
+
+  /// Grammatically accurate Telugu Samasa compound with `మాసం` (drops trailing `ం`,
+  /// e.g. `మార్గశిర మాసం`, `చైత్ర మాసం`, `అధిక జ్యేష్ఠ మాసం`).
+  String get fullMasaWithLabelTe {
+    final base = _dropTrailingAnusvaraTe(teluguMonthTe);
+    if (isAdhikaMasam) return 'అధిక $base మాసం';
+    if (isKshayaMasam && secondaryTeluguMonthTe != null) {
+      return 'క్షయ $base–${_dropTrailingAnusvaraTe(secondaryTeluguMonthTe!)} మాసం';
+    }
+    return '$base మాసం';
+  }
+
+  /// Grammatically accurate English compound with `Masam` (drops trailing `m`,
+  /// e.g. `Margasira Masam`, `Chaitra Masam`, `Adhika Jyeshtha Masam`).
+  String get fullMasaWithLabelEn {
+    final base = _dropTrailingMEn(teluguMonthEn);
+    if (isAdhikaMasam) return 'Adhika $base Masam';
+    if (isKshayaMasam && secondaryTeluguMonthEn != null) {
+      return 'Kshaya $base–${_dropTrailingMEn(secondaryTeluguMonthEn!)} Masam';
+    }
+    return '$base Masam';
   }
 }
 
