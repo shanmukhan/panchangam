@@ -156,11 +156,15 @@ void main() {
     expect(find.text('భాద్రపదం మాసం'), findsNothing);
     expect(find.byType(SelectionArea), findsOneWidget);
 
-    // Verify dual Sun+Moon East -> West sky arc legend & compass directions
-    expect(find.text('తూర్పు →'), findsOneWidget);
-    expect(find.text('→ పడమర'), findsOneWidget);
-    expect(find.text('సూర్యుడు'), findsOneWidget);
-    expect(find.text('చంద్రుడు'), findsOneWidget);
+    // Verify Eastern-Horizon North <-> East <-> South solar sunrise position & 6-month travel direction
+    expect(find.text('తూర్పు క్షితిజంపై సూర్యోదయ స్థానం'), findsOneWidget);
+    expect(find.text('← ఉత్తరం (ఈశాన్యం)'), findsOneWidget);
+    expect(find.text('సరిగ్గా తూర్పు'), findsOneWidget);
+    expect(find.text('దక్షిణం (ఆగ్నేయం) →'), findsOneWidget);
+    // On 13 Oct 1985 (~20 days after Autumnal Equinox), Sun is South of East and moving Southward!
+    expect(find.text('దక్షిణం వైపు → (ఉత్తరం → దక్షిణం)'), findsOneWidget);
+    expect(find.textContaining('తూర్పుకు'), findsOneWidget);
+    expect(find.textContaining('దక్షిణంగా'), findsOneWidget);
 
     // Test pointer mouse-wheel scrolling near the far right page edge (x = 1585)
     final scrollableFinder = find.byType(Scrollable).first;

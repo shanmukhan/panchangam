@@ -1683,6 +1683,7 @@ class _SunMoonCelestialCard extends StatelessWidget {
             const SizedBox(height: 8),
             SunArcWidget(
               astronomy: astro,
+              latitudeDeg: day.location.latitude,
               timezoneId: tzId,
               use24h: use24h,
               languageMode: mode,

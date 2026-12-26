@@ -34,7 +34,7 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
 | **ISS-17** | Production UI Polish | Multi-Platform Branding | MEDIUM | `RESOLVED` | Default Flutter placeholder icons replaced with custom Surya-Chandra celestial emblem across Web, Android (adaptive), iOS & macOS |
 | **ISS-18** | Production UI Polish | WebApp Layout & Typography | MEDIUM | `RESOLVED` | Moved Location & Language into left `NavigationRail` on desktop/web, clubbed Calendar toolbar & Samvatsaram banner rows, highlighted weekday header blocks, and increased WebApp calendar/sidebar fonts |
 | **ISS-19** | Production Navigation | Browser / Android Back | HIGH | `RESOLVED` | Clicking Back after drilling into a Calendar date exited `/panchangam/` to `lahari.org`; added `MaterialApp.router` URL history (`#/calendar`, `#/day/YYYY-MM-DD`) + in-app Back pill |
-| **ISS-20** | Production UI Polish | Sky Arc, Grammar & Copy | MEDIUM | `RESOLVED` | Added East→West direction & dual Sun+Moon paths, fixed live-vs-static Sun orb jump across days, corrected Telugu/English Masam compound grammar (`మార్గశిర మాసం`), and enabled global `SelectionArea` copy |
+| **ISS-20** | Production UI Polish | Sky Arc, Grammar & Copy | MEDIUM | `RESOLVED` | Added Eastern-horizon North↔East↔South annual sunrise migration & 6-month travel direction diagram, corrected Telugu/English Masam compound grammar (`మార్గశిర మాసం`), and enabled global `SelectionArea` copy |
 
 ---
 
@@ -236,15 +236,14 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
 
 ---
 
-### ISS-20 — Sun/Moon Sky Arc Direction & Live-vs-Static Orb, Masam Compound Grammar & Text Copy
+### ISS-20 — Eastern-Horizon Annual Solar Migration (`ఉత్తరం ↔ తూర్పు ↔ దక్షిణం`), Masam Compound Grammar & Text Copy
 - **Stage:** Post-Deployment Astronomy Visualization & Polish QA (2026-12-26)
 - **Symptom:**
-  1. `సూర్య & చంద్ర గమనం` arc showed only the Sun's curve without East→West direction labels or a lunar path.
-  2. Past/future dates drew a glowing Sun orb at midday (`0.5` fallback) with no label, making the orb appear to jump abruptly from midday (yesterday) to early morning left (today).
-  3. Combining month names with `మాసం`/`Masam` displayed `మార్గశిరం మాసం` / `Margasiram Masam` instead of grammatically proper Samasa `మార్గశిర మాసం` / `Margasira Masam`.
-  4. Text on Web/Desktop could not be selected or copied with mouse drag.
+  1. The `సూర్య & చంద్ర గమనం` visual previously plotted a daily Sunrise→Sunset clock-time curve rather than the Sun's **6-month annual North ↔ East ↔ South sunrise position and travel direction along the Eastern horizon**.
+  2. Combining month names with `మాసం`/`Masam` displayed `మార్గశిరం మాసం` / `Margasiram Masam` instead of grammatically proper Samasa `మార్గశిర మాసం` / `Margasira Masam`.
+  3. Text on Web/Desktop could not be selected or copied with mouse drag.
 - **Fix:**
-  1. Upgraded `SunArcWidget` (`lib/features/panchangam/presentation/widgets/celestial_widgets.dart`) with explicit **`తూర్పు →` / `→ పడమర`** direction labels, directional chevrons, dual paths (`సూర్యుడు` solid gold curve + `చంద్రుడు` dashed indigo curve), and strict live sky markers (`ప్రస్తుత స్థానం` / `రాత్రి సమయం` + live Moon marker when above horizon) ONLY when viewing Today (`isToday`), versus a clean static Solar Noon (`మధ్యాహ్నం`) reference tick on past/future dates.
+  1. Implemented `EasternHorizonSolarMigration` and `_EasternHorizonMigrationPainter` in `lib/features/panchangam/presentation/widgets/celestial_widgets.dart` driven by DE440s `sunTropicalLonDeg` and observer `latitudeDeg`: plots the Facing-East horizon (`← ఉత్తరం` ~Jun 21 `+23.4°` on left, `సరిగ్గా తూర్పు 90°` in center, `దక్షిణం →` ~Dec 21 `−23.4°` on right), places the 8-rayed Sun emblem with a bold directional lead arrow, displays the 6-month direction pill (`← ఉత్తరం వైపు (దక్షిణం → ఉత్తరం)` or `దక్షిణం వైపు → (ఉత్తరం → దక్షిణం)`), and reports exact degrees North/South of East, Sunrise Compass Azimuth, and Solar Declination (`క్రాంతి δ`).
   2. Added `fullMasaWithLabelTe` / `fullMasaWithLabelEn` on `TeluguCalendarInfo` (`lib/domain/entities/panchangam_entities.dart`) dropping trailing `ం`/`m` before `మాసం`/`Masam` (all 12 months + Adhika/Kshaya) and updated Hero + Calendar banner stems.
   3. Wrapped active pages (`lib/app/app.dart`) and `DebugInspectorScreen` in `SelectionArea` and restricted `HomePanchangamScreen` horizontal day-swipe `GestureDetector` to `PointerDeviceKind.touch` so mouse dragging cleanly selects and copies text.
-- **Regression Guard:** `SelectionArea`, `భాద్రపద మాసం` compound grammar, and East→West dual-path assertions in `test/widget_test.dart`.
+- **Regression Guard:** `SelectionArea`, `భాద్రపద మాసం` compound grammar, and Eastern-horizon North↔East↔South position & direction assertions in `test/widget_test.dart`.

@@ -58,7 +58,9 @@ class _MoonPhasePainter extends CustomPainter {
           const Color(0xFFFFD166).withValues(alpha: 0.08 * illumination),
           Colors.transparent,
         ],
-      ).createShader(Rect.fromCircle(center: center, radius: size.shortestSide * 0.55));
+      ).createShader(
+        Rect.fromCircle(center: center, radius: size.shortestSide * 0.55),
+      );
     canvas.drawCircle(center, size.shortestSide * 0.55, glowPaint);
 
     // Dark side of the lunar disc
@@ -67,7 +69,9 @@ class _MoonPhasePainter extends CustomPainter {
 
     // Clip to moon circle to paint accurate lit terminator
     canvas.save();
-    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: radius)));
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: center, radius: radius)),
+    );
 
     final litPaint = Paint()
       ..shader = const RadialGradient(
@@ -82,12 +86,10 @@ class _MoonPhasePainter extends CustomPainter {
     if (illumination > 0.995) {
       canvas.drawCircle(center, radius, litPaint);
     } else if (illumination > 0.005) {
-      // Exact spherical terminator projection: k = 2*illumination - 1 in [-1, +1]
       final k = 2.0 * illumination - 1.0;
       final terminatorRx = radius * k.abs();
       final path = Path();
       if (isWaxing) {
-        // Right semicircle lit (Northern Hemisphere waxing view)
         path.arcTo(
           Rect.fromCircle(center: center, radius: radius),
           -math.pi / 2,
@@ -95,24 +97,29 @@ class _MoonPhasePainter extends CustomPainter {
           false,
         );
         if (k >= 0) {
-          // Gibbous: bow outward to left
           path.arcTo(
-            Rect.fromCenter(center: center, width: terminatorRx * 2, height: radius * 2),
+            Rect.fromCenter(
+              center: center,
+              width: terminatorRx * 2,
+              height: radius * 2,
+            ),
             math.pi / 2,
             math.pi,
             false,
           );
         } else {
-          // Crescent: carve inward from right
           path.arcTo(
-            Rect.fromCenter(center: center, width: terminatorRx * 2, height: radius * 2),
+            Rect.fromCenter(
+              center: center,
+              width: terminatorRx * 2,
+              height: radius * 2,
+            ),
             math.pi / 2,
             -math.pi,
             false,
           );
         }
       } else {
-        // Left semicircle lit (Waning)
         path.arcTo(
           Rect.fromCircle(center: center, radius: radius),
           math.pi / 2,
@@ -121,14 +128,22 @@ class _MoonPhasePainter extends CustomPainter {
         );
         if (k >= 0) {
           path.arcTo(
-            Rect.fromCenter(center: center, width: terminatorRx * 2, height: radius * 2),
+            Rect.fromCenter(
+              center: center,
+              width: terminatorRx * 2,
+              height: radius * 2,
+            ),
             -math.pi / 2,
             math.pi,
             false,
           );
         } else {
           path.arcTo(
-            Rect.fromCenter(center: center, width: terminatorRx * 2, height: radius * 2),
+            Rect.fromCenter(
+              center: center,
+              width: terminatorRx * 2,
+              height: radius * 2,
+            ),
             -math.pi / 2,
             -math.pi,
             false,
@@ -141,13 +156,24 @@ class _MoonPhasePainter extends CustomPainter {
 
     // Subtle crater texture dots on lit side
     final craterPaint = Paint()..color = const Color(0x229C7A3C);
-    canvas.drawCircle(center + Offset(-radius * 0.25, -radius * 0.18), radius * 0.14, craterPaint);
-    canvas.drawCircle(center + Offset(radius * 0.22, radius * 0.20), radius * 0.10, craterPaint);
-    canvas.drawCircle(center + Offset(radius * 0.12, -radius * 0.32), radius * 0.08, craterPaint);
+    canvas.drawCircle(
+      center + Offset(-radius * 0.25, -radius * 0.18),
+      radius * 0.14,
+      craterPaint,
+    );
+    canvas.drawCircle(
+      center + Offset(radius * 0.22, radius * 0.20),
+      radius * 0.10,
+      craterPaint,
+    );
+    canvas.drawCircle(
+      center + Offset(radius * 0.12, -radius * 0.32),
+      radius * 0.08,
+      craterPaint,
+    );
 
     canvas.restore();
 
-    // Subtle rim ring
     final rimPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
@@ -160,18 +186,96 @@ class _MoonPhasePainter extends CustomPainter {
       old.illumination != illumination || old.isWaxing != isWaxing;
 }
 
-/// Interactive visual Sky Arc showing **both** Sun (`సూర్య గమనం`) and Moon
-/// (`చంద్ర గమనం`) East → West diurnal paths, with directional labels, arrowheads,
-/// unmistakable radiant Sun & Moon emblems, live current-time sky positions on
-/// **Today** (`isToday`), Solar Noon reference positions on past/future dates,
-/// and direct tap/drag scrubbing along the arc to inspect any time of day.
-class SunArcWidget extends StatefulWidget {
+/// Computed snapshot of the Sun's annual North ↔ East ↔ South sunrise position
+/// and 6-month travel direction along the Eastern horizon for a given date & latitude.
+class EasternHorizonSolarMigration {
+  const EasternHorizonSolarMigration({
+    required this.declinationDeg,
+    required this.sunriseAzimuthDeg,
+    required this.offsetFromEastDeg,
+    required this.trackOffsetNeg1ToPos1,
+    required this.movingNorthward,
+    required this.journeyPercent,
+  });
+
+  /// Apparent solar declination `δ` in `[-23.44°, +23.44°]` (`+` North, `-` South).
+  final double declinationDeg;
+
+  /// Compass azimuth of Sunrise in degrees (`0° = North, 90° = Due East, 180° = South`).
+  final double sunriseAzimuthDeg;
+
+  /// Signed angular offset along Eastern horizon from Due East (`+` North of East, `-` South of East).
+  final double offsetFromEastDeg;
+
+  /// Normalized horizontal coordinate on the Facing-East diagram:
+  /// `-1.0` = North extreme (left, ~Jun 21), `0.0` = Due East (center, Mar 20 / Sep 23),
+  /// `+1.0` = South extreme (right, ~Dec 21).
+  final double trackOffsetNeg1ToPos1;
+
+  /// `true` when Sun's rising point is traveling **South → North** (~Dec 21 → ~Jun 21);
+  /// `false` when traveling **North → South** (~Jun 21 → ~Dec 21).
+  final bool movingNorthward;
+
+  /// Percentage `[0..100]` completed of the current 6-month directional leg
+  /// (Solstice to Solstice along the ecliptic).
+  final double journeyPercent;
+
+  static EasternHorizonSolarMigration compute({
+    required double sunTropicalLonDeg,
+    required double latitudeDeg,
+  }) {
+    const obliquityDeg = 23.436;
+    const deg2rad = math.pi / 180.0;
+    const rad2deg = 180.0 / math.pi;
+
+    final lonNorm = ((sunTropicalLonDeg % 360.0) + 360.0) % 360.0;
+    final lonRad = lonNorm * deg2rad;
+    const epsRad = obliquityDeg * deg2rad;
+
+    final sinDec = math.sin(epsRad) * math.sin(lonRad);
+    final decDeg = math.asin(sinDec.clamp(-1.0, 1.0)) * rad2deg;
+
+    // Observer sunrise azimuth cos(A) = sin(δ) / cos(φ) (clamped safely for polar latitudes)
+    final cosLat = math.max(0.08, math.cos(latitudeDeg.abs() * deg2rad));
+    final cosAz = (sinDec / cosLat).clamp(-1.0, 1.0);
+    final azDeg = math.acos(cosAz) * rad2deg; // 0..180, 90 = Due East
+    final offsetFromEast = 90.0 - azDeg; // + North of East, - South of East
+
+    // Facing East: Left (-1) = North (+23.44°), Center (0) = Due East (0°), Right (+1) = South (-23.44°)
+    final trackOffset = (-math.sin(lonRad)).clamp(-1.0, 1.0);
+
+    // Derivative dδ/dλ ∝ cos(λ_trop):
+    // - λ in [90°, 270°): cos(λ) < 0 -> moving North -> South (Southward)
+    // - λ in [270°, 360°) U [0°, 90°): cos(λ) >= 0 -> moving South -> North (Northward)
+    final movingNorthward = lonNorm < 90.0 || lonNorm >= 270.0;
+
+    final legDeg = movingNorthward
+        ? (lonNorm >= 270.0 ? lonNorm - 270.0 : lonNorm + 90.0)
+        : (lonNorm - 90.0);
+    final journeyPct = ((legDeg / 180.0) * 100.0).clamp(0.0, 100.0);
+
+    return EasternHorizonSolarMigration(
+      declinationDeg: decDeg,
+      sunriseAzimuthDeg: azDeg,
+      offsetFromEastDeg: offsetFromEast,
+      trackOffsetNeg1ToPos1: trackOffset,
+      movingNorthward: movingNorthward,
+      journeyPercent: journeyPct,
+    );
+  }
+}
+
+/// Visualizes the Sun's annual 6-month **North ↔ East ↔ South** sunrise position
+/// and travel direction along the **Eastern Horizon** for the selected date &
+/// location, paired with daily Sunrise, Daylight (`దినమానం`), and Sunset timings.
+class SunArcWidget extends StatelessWidget {
   const SunArcWidget({
     super.key,
     required this.astronomy,
     required this.timezoneId,
     required this.use24h,
     required this.languageMode,
+    this.latitudeDeg = 17.3850,
     this.isToday = false,
   });
 
@@ -179,337 +283,256 @@ class SunArcWidget extends StatefulWidget {
   final String timezoneId;
   final bool use24h;
   final LanguageDisplayMode languageMode;
+  final double latitudeDeg;
   final bool isToday;
-
-  /// Computes normalized diurnal Moon progress `[0..1]` (East → West) at
-  /// [atUtc] if the Moon is above the horizon; returns `null` when below.
-  static double? computeMoonProgress({
-    required DateTime atUtc,
-    required DateTime? moonriseUtc,
-    required DateTime? moonsetUtc,
-  }) {
-    if (moonriseUtc == null && moonsetUtc == null) return null;
-    const approxLunarHalfDayMs = 44700 * 1000;
-
-    if (moonriseUtc != null && moonsetUtc != null) {
-      if (!moonriseUtc.isAfter(moonsetUtc)) {
-        if (!atUtc.isBefore(moonriseUtc) && !atUtc.isAfter(moonsetUtc)) {
-          return (atUtc.difference(moonriseUtc).inMilliseconds /
-                  math.max(1, moonsetUtc.difference(moonriseUtc).inMilliseconds))
-              .clamp(0.0, 1.0);
-        }
-        return null;
-      } else {
-        if (!atUtc.isAfter(moonsetUtc)) {
-          final remMs = moonsetUtc.difference(atUtc).inMilliseconds;
-          if (remMs <= approxLunarHalfDayMs) {
-            return (1.0 - remMs / approxLunarHalfDayMs).clamp(0.0, 1.0);
-          }
-          return null;
-        }
-        if (!atUtc.isBefore(moonriseUtc)) {
-          final elapsedMs = atUtc.difference(moonriseUtc).inMilliseconds;
-          if (elapsedMs <= approxLunarHalfDayMs) {
-            return (elapsedMs / approxLunarHalfDayMs).clamp(0.0, 1.0);
-          }
-          return null;
-        }
-        return null;
-      }
-    }
-
-    if (moonriseUtc != null && !atUtc.isBefore(moonriseUtc)) {
-      final elapsedMs = atUtc.difference(moonriseUtc).inMilliseconds;
-      if (elapsedMs <= approxLunarHalfDayMs) {
-        return (elapsedMs / approxLunarHalfDayMs).clamp(0.0, 1.0);
-      }
-    }
-    if (moonsetUtc != null && !atUtc.isAfter(moonsetUtc)) {
-      final remMs = moonsetUtc.difference(atUtc).inMilliseconds;
-      if (remMs <= approxLunarHalfDayMs) {
-        return (1.0 - remMs / approxLunarHalfDayMs).clamp(0.0, 1.0);
-      }
-    }
-    return null;
-  }
-
-  @override
-  State<SunArcWidget> createState() => _SunArcWidgetState();
-}
-
-class _SunArcWidgetState extends State<SunArcWidget> {
-  double? _scrubProgress;
-
-  @override
-  void didUpdateWidget(covariant SunArcWidget oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.astronomy.sunrise.utcDateTime !=
-        widget.astronomy.sunrise.utcDateTime) {
-      _scrubProgress = null;
-    }
-  }
-
-  void _updateScrub(double localX, double width) {
-    const padX = 22.0;
-    final usable = math.max(1.0, width - padX * 2);
-    final t = ((localX - padX) / usable).clamp(0.0, 1.0);
-    setState(() => _scrubProgress = t);
-  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final languageMode = widget.languageMode;
     final pureTe = languageMode == LanguageDisplayMode.telugu;
-    final astronomy = widget.astronomy;
-    final sr = astronomy.sunrise.utcDateTime;
-    final ss = astronomy.sunset.utcDateTime;
-    final mr = astronomy.moonrise.utcDateTime;
-    final ms = astronomy.moonset.utcDateTime;
-    final isToday = widget.isToday;
+    final onlyEn = languageMode == LanguageDisplayMode.english;
 
-    final solarNoonUtc = (sr != null && ss != null)
-        ? sr.add(
-            Duration(milliseconds: ss.difference(sr).inMilliseconds ~/ 2),
-          )
-        : null;
-
-    double? sunProgress;
-    bool sunBelowEast = false;
-    bool sunBelowWest = false;
-    double? moonProgress;
-    DateTime? displayInstantUtc;
-    bool isLiveNow = false;
-    final isScrubbing = _scrubProgress != null && sr != null && ss != null;
-
-    if (isScrubbing) {
-      sunProgress = _scrubProgress!;
-      displayInstantUtc = sr.add(
-        Duration(
-          milliseconds:
-              (ss.difference(sr).inMilliseconds * sunProgress).round(),
-        ),
-      );
-      moonProgress = SunArcWidget.computeMoonProgress(
-        atUtc: displayInstantUtc,
-        moonriseUtc: mr,
-        moonsetUtc: ms,
-      );
-    } else if (isToday && sr != null && ss != null) {
-      final nowUtc = DateTime.now().toUtc();
-      displayInstantUtc = nowUtc;
-      isLiveNow = true;
-      if (!nowUtc.isBefore(sr) && !nowUtc.isAfter(ss)) {
-        sunProgress = (nowUtc.difference(sr).inMilliseconds /
-                math.max(1, ss.difference(sr).inMilliseconds))
-            .clamp(0.0, 1.0);
-      } else if (nowUtc.isBefore(sr)) {
-        sunBelowEast = true;
-      } else {
-        sunBelowWest = true;
-      }
-      moonProgress = SunArcWidget.computeMoonProgress(
-        atUtc: nowUtc,
-        moonriseUtc: mr,
-        moonsetUtc: ms,
-      );
-    } else if (solarNoonUtc != null) {
-      // Past or future date: clearly show Sun at Solar Noon (0.5) & Moon's
-      // real sky position at midday (or subtle transit marker if below horizon)
-      sunProgress = 0.5;
-      displayInstantUtc = solarNoonUtc;
-      moonProgress = SunArcWidget.computeMoonProgress(
-        atUtc: solarNoonUtc,
-        moonriseUtc: mr,
-        moonsetUtc: ms,
-      );
-    }
-
-    final displayTimeStr = displayInstantUtc != null
-        ? PanchangamFormatters.formatTime(
-            displayInstantUtc,
-            timezoneId: widget.timezoneId,
-            use24h: widget.use24h,
-            mode: languageMode,
-          )
-        : null;
+    final mig = EasternHorizonSolarMigration.compute(
+      sunTropicalLonDeg: astronomy.sunTropicalLonDeg,
+      latitudeDeg: latitudeDeg,
+    );
 
     final srStr = PanchangamFormatters.formatHorizonEvent(
       astronomy.sunrise,
-      timezoneId: widget.timezoneId,
-      use24h: widget.use24h,
+      timezoneId: timezoneId,
+      use24h: use24h,
       mode: languageMode,
     );
     final ssStr = PanchangamFormatters.formatHorizonEvent(
       astronomy.sunset,
-      timezoneId: widget.timezoneId,
-      use24h: widget.use24h,
+      timezoneId: timezoneId,
+      use24h: use24h,
       mode: languageMode,
     );
 
-    final eastLabel = switch (languageMode) {
-      LanguageDisplayMode.telugu => 'తూర్పు →',
-      LanguageDisplayMode.english => 'East →',
-      LanguageDisplayMode.bilingual => 'తూర్పు · E →',
-    };
-    final westLabel = switch (languageMode) {
-      LanguageDisplayMode.telugu => '→ పడమర',
-      LanguageDisplayMode.english => '→ West',
-      LanguageDisplayMode.bilingual => '→ పడమర · W',
+    final headerLabel = switch (languageMode) {
+      LanguageDisplayMode.telugu => 'తూర్పు క్షితిజంపై సూర్యోదయ స్థానం',
+      LanguageDisplayMode.english => 'Eastern Horizon Sunrise Position',
+      LanguageDisplayMode.bilingual =>
+        'తూర్పు క్షితిజ సూర్యోదయ స్థానం · Eastern Horizon',
     };
 
-    final statusPillText = isScrubbing && displayTimeStr != null
-        ? (pureTe ? 'సమయం: $displayTimeStr ↺' : 'Time: $displayTimeStr ↺')
-        : isToday
-            ? (sunProgress != null && displayTimeStr != null
-                ? (pureTe ? 'ప్రస్తుతం · $displayTimeStr' : 'Live · $displayTimeStr')
-                : (pureTe ? 'రాత్రి సమయం' : 'Nighttime'))
-            : (displayTimeStr != null
-                ? (pureTe ? 'మధ్యాహ్నం $displayTimeStr' : 'Noon $displayTimeStr')
-                : null);
+    final directionBadge = mig.movingNorthward
+        ? switch (languageMode) {
+            LanguageDisplayMode.telugu => '← ఉత్తరం వైపు (దక్షిణం → ఉత్తరం)',
+            LanguageDisplayMode.english => '← To North (South → North)',
+            LanguageDisplayMode.bilingual => '← ఉత్తరం వైపు · South → North',
+          }
+        : switch (languageMode) {
+            LanguageDisplayMode.telugu => 'దక్షిణం వైపు → (ఉత్తరం → దక్షిణం)',
+            LanguageDisplayMode.english => 'To South → (North → South)',
+            LanguageDisplayMode.bilingual => 'దక్షిణం వైపు → · North → South',
+          };
+
+    final absOff = mig.offsetFromEastDeg.abs().toStringAsFixed(1);
+    final azStr = mig.sunriseAzimuthDeg.toStringAsFixed(1);
+    final decSign = mig.declinationDeg >= 0 ? '+' : '−';
+    final decAbs = mig.declinationDeg.abs().toStringAsFixed(1);
+
+    final String positionSummary;
+    if (mig.offsetFromEastDeg.abs() < 0.25) {
+      positionSummary = onlyEn
+          ? 'Due East Sunrise (Az $azStr° · δ 0.0°)'
+          : 'సరిగ్గా తూర్పున సూర్యోదయం ($azStr° · క్రాంతి 0.0°)';
+    } else if (mig.offsetFromEastDeg > 0) {
+      positionSummary = onlyEn
+          ? '$absOff° North of East (NE Az $azStr° · δ $decSign$decAbs°)'
+          : 'తూర్పుకు $absOff° ఉత్తరంగా (ఈశాన్యం $azStr° · క్రాంతి $decSign$decAbs°)';
+    } else {
+      positionSummary = onlyEn
+          ? '$absOff° South of East (SE Az $azStr° · δ $decSign$decAbs°)'
+          : 'తూర్పుకు $absOff° దక్షిణంగా (ఆగ్నేయం $azStr° · క్రాంతి $decSign$decAbs°)';
+    }
+
+    final directionAccent = mig.movingNorthward
+        ? const Color(0xFF0D9488) // Teal-emerald for Northward
+        : const Color(0xFFD97706); // Warm saffron-amber for Southward
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Compact legend showing BOTH Sun & Moon paths + Live/Noon/Scrub indicator
-        SizedBox(
-          width: double.infinity,
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 4,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _PathLegendChip(
-                    color: const Color(0xFFEA580C),
-                    isDashed: false,
-                    label: pureTe ? 'సూర్యుడు' : 'Sun',
+        // 1. Header + 6-Month Direction Badge
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            Text(
+              headerLabel,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
                   ),
-                  const SizedBox(width: 10),
-                  _PathLegendChip(
-                    color: const Color(0xFF6366F1),
-                    isDashed: true,
-                    label: pureTe ? 'చంద్రుడు' : 'Moon',
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+              decoration: BoxDecoration(
+                color: directionAccent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: directionAccent.withValues(alpha: 0.40),
+                ),
+              ),
+              child: Text(
+                directionBadge,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: directionAccent,
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+
+        // 2. Facing-East Horizon Track: North (Left) <-> Due East (Center) <-> South (Right)
+        Container(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest.withValues(alpha: 0.32),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: 0.45),
+            ),
+          ),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 78,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _EasternHorizonMigrationPainter(
+                    trackOffset: mig.trackOffsetNeg1ToPos1,
+                    movingNorthward: mig.movingNorthward,
+                    goldColor: PanchangamTheme.turmericGold,
+                    directionAccent: directionAccent,
+                    axisColor: cs.outlineVariant,
+                    labelColor: cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              // North <- Due East -> South Horizon Labels (Facing East)
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pureTe
+                              ? '← ఉత్తరం (ఈశాన్యం)'
+                              : (onlyEn ? '← North (NE)' : '← ఉత్తరం · North'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: const Color(0xFF0D9488),
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                        Text(
+                          pureTe ? '~21 జూన్ (+23.4°)' : '~Jun 21 (+23.4°)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontSize: 10,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Column(
+                      children: [
+                        Text(
+                          pureTe
+                              ? 'సరిగ్గా తూర్పు'
+                              : (onlyEn ? 'Due East' : 'తూర్పు · East'),
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: cs.onSurface,
+                                  ),
+                        ),
+                        Text(
+                          pureTe ? '90° (0° క్రాంతి)' : '90° (Equinox)',
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontSize: 10,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          pureTe
+                              ? 'దక్షిణం (ఆగ్నేయం) →'
+                              : (onlyEn ? 'South (SE) →' : 'దక్షిణం · South →'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: const Color(0xFFC2410C),
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                        Text(
+                          pureTe ? '~21 డిసెం (−23.4°)' : '~Dec 21 (−23.4°)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontSize: 10,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-              if (statusPillText != null)
-                InkWell(
+              const SizedBox(height: 7),
+              // Exact numerical position pill for this date & location
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer.withValues(alpha: 0.38),
                   borderRadius: BorderRadius.circular(10),
-                  onTap: isScrubbing
-                      ? () => setState(() => _scrubProgress = null)
-                      : null,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: ((isLiveNow && sunProgress != null) || isScrubbing
-                              ? const Color(0xFFF59E0B)
-                              : cs.surfaceContainerHighest)
-                          .withValues(
-                            alpha: (isLiveNow && sunProgress != null) ||
-                                    isScrubbing
-                                ? 0.20
-                                : 0.7,
-                          ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      statusPillText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: (isLiveNow && sunProgress != null) ||
-                                    isScrubbing
-                                ? cs.primary
-                                : cs.onSurfaceVariant,
-                          ),
-                    ),
-                  ),
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 4),
-        LayoutBuilder(
-          builder: (context, arcConstraints) {
-            final arcW = arcConstraints.maxWidth;
-            return MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (d) => _updateScrub(d.localPosition.dx, arcW),
-                onHorizontalDragUpdate: (d) =>
-                    _updateScrub(d.localPosition.dx, arcW),
-                child: SizedBox(
-                  height: 108,
-                  width: double.infinity,
-                  child: CustomPaint(
-                    painter: _SunMoonArcPainter(
-                      isLiveOrScrub: isLiveNow || isScrubbing,
-                      sunProgress: sunProgress,
-                      sunBelowEast: sunBelowEast,
-                      sunBelowWest: sunBelowWest,
-                      moonProgress: moonProgress,
-                      moonIllumination:
-                          (astronomy.moonIlluminationPercent / 100.0)
-                              .clamp(0.0, 1.0),
-                      goldColor: PanchangamTheme.turmericGold,
-                      horizonColor: cs.outlineVariant,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        // East → West Compass Direction Bar right along the horizon
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            children: [
-              Expanded(
                 child: Text(
-                  eastLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  positionSummary,
+                  textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: const Color(0xFFEA580C),
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  pureTe ? 'దిశ →' : 'E → W',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontSize: 10.5,
-                      ),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  westLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: const Color(0xFF6366F1),
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurface,
                       ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 8),
+
+        const SizedBox(height: 10),
+        // 3. Daily Sunrise · Daylight (Dinamana) · Sunset Metrics
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -517,8 +540,16 @@ class _SunArcWidgetState extends State<SunArcWidget> {
               child: _HorizonMetric(
                 icon: Icons.wb_twilight_rounded,
                 iconColor: const Color(0xFFEA580C),
-                label: PanchangamFormatters.primaryText('సూర్యోదయం', 'Sunrise', languageMode),
-                subLabel: PanchangamFormatters.secondaryText('సూర్యోదయం', 'Sunrise', languageMode),
+                label: PanchangamFormatters.primaryText(
+                  'సూర్యోదయం',
+                  'Sunrise',
+                  languageMode,
+                ),
+                subLabel: PanchangamFormatters.secondaryText(
+                  'సూర్యోదయం',
+                  'Sunrise',
+                  languageMode,
+                ),
                 value: srStr,
               ),
             ),
@@ -527,9 +558,16 @@ class _SunArcWidgetState extends State<SunArcWidget> {
                 child: Column(
                   children: [
                     Text(
-                      PanchangamFormatters.primaryText('దినమానం', 'Daylight', languageMode),
+                      PanchangamFormatters.primaryText(
+                        'దినమానం',
+                        'Daylight',
+                        languageMode,
+                      ),
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                     Text(
                       PanchangamFormatters.formatDuration(
@@ -549,8 +587,16 @@ class _SunArcWidgetState extends State<SunArcWidget> {
               child: _HorizonMetric(
                 icon: Icons.nights_stay_outlined,
                 iconColor: const Color(0xFF6366F1),
-                label: PanchangamFormatters.primaryText('సూర్యాస్తమయం', 'Sunset', languageMode),
-                subLabel: PanchangamFormatters.secondaryText('సూర్యాస్తమయం', 'Sunset', languageMode),
+                label: PanchangamFormatters.primaryText(
+                  'సూర్యాస్తమయం',
+                  'Sunset',
+                  languageMode,
+                ),
+                subLabel: PanchangamFormatters.secondaryText(
+                  'సూర్యాస్తమయం',
+                  'Sunset',
+                  languageMode,
+                ),
                 value: ssStr,
                 alignEnd: true,
               ),
@@ -560,67 +606,6 @@ class _SunArcWidgetState extends State<SunArcWidget> {
       ],
     );
   }
-}
-
-class _PathLegendChip extends StatelessWidget {
-  const _PathLegendChip({
-    required this.color,
-    required this.isDashed,
-    required this.label,
-  });
-
-  final Color color;
-  final bool isDashed;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 16,
-          height: 6,
-          child: CustomPaint(
-            painter: _SwatchLinePainter(color: color, isDashed: isDashed),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SwatchLinePainter extends CustomPainter {
-  const _SwatchLinePainter({required this.color, required this.isDashed});
-  final Color color;
-  final bool isDashed;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final y = size.height / 2;
-    final p = Paint()
-      ..color = color
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round;
-    if (!isDashed) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
-    } else {
-      canvas.drawLine(Offset(0, y), Offset(5, y), p);
-      canvas.drawLine(Offset(9, y), Offset(size.width, y), p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _SwatchLinePainter old) =>
-      old.color != color || old.isDashed != isDashed;
 }
 
 class _HorizonMetric extends StatelessWidget {
@@ -644,7 +629,8 @@ class _HorizonMetric extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Column(
-      crossAxisAlignment: alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment:
+          alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -656,7 +642,10 @@ class _HorizonMetric extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+                style: Theme.of(context)
+                    .textTheme
+                    .labelMedium
+                    ?.copyWith(color: cs.onSurfaceVariant),
               ),
             ),
           ],
@@ -671,33 +660,32 @@ class _HorizonMetric extends StatelessWidget {
           ),
         Text(
           value,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          style: Theme.of(context)
+              .textTheme
+              .titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
       ],
     );
   }
 }
 
-class _SunMoonArcPainter extends CustomPainter {
-  const _SunMoonArcPainter({
-    required this.isLiveOrScrub,
-    required this.sunProgress,
-    required this.sunBelowEast,
-    required this.sunBelowWest,
-    required this.moonProgress,
-    required this.moonIllumination,
+class _EasternHorizonMigrationPainter extends CustomPainter {
+  const _EasternHorizonMigrationPainter({
+    required this.trackOffset,
+    required this.movingNorthward,
     required this.goldColor,
-    required this.horizonColor,
+    required this.directionAccent,
+    required this.axisColor,
+    required this.labelColor,
   });
 
-  final bool isLiveOrScrub;
-  final double? sunProgress;
-  final bool sunBelowEast;
-  final bool sunBelowWest;
-  final double? moonProgress;
-  final double moonIllumination;
+  final double trackOffset; // -1.0 (North / Left) .. 0.0 (Due East) .. +1.0 (South / Right)
+  final bool movingNorthward; // true -> arrow points Left (toward North); false -> arrow points Right (toward South)
   final Color goldColor;
-  final Color horizonColor;
+  final Color directionAccent;
+  final Color axisColor;
+  final Color labelColor;
 
   static Offset _quadPoint(Offset p0, Offset p1, Offset p2, double t) {
     final omt = 1.0 - t;
@@ -713,15 +701,21 @@ class _SunMoonArcPainter extends CustomPainter {
     return math.atan2(dy, dx);
   }
 
-  void _drawChevron(Canvas canvas, Offset pt, double angle, Color color,
-      {double len = 5.5}) {
+  void _drawChevron(
+    Canvas canvas,
+    Offset pt,
+    double angle,
+    Color color, {
+    double len = 5.5,
+    double strokeWidth = 2.0,
+  }) {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    const spread = 0.58;
+    const spread = 0.60;
     final pA = Offset(
       pt.dx - len * math.cos(angle - spread),
       pt.dy - len * math.sin(angle - spread),
@@ -737,199 +731,188 @@ class _SunMoonArcPainter extends CustomPainter {
     canvas.drawPath(path, paint);
   }
 
-  void _drawSunEmblem(Canvas canvas, Offset center, {required bool radiant}) {
-    final haloRadius = radiant ? 16.0 : 13.5;
-    final coreRadius = radiant ? 7.2 : 6.4;
-    final rayInner = coreRadius + 2.2;
-    final rayOuter = coreRadius + (radiant ? 5.2 : 4.2);
+  @override
+  void paint(Canvas canvas, Size size) {
+    const padX = 24.0;
+    final horizonY = size.height - 14.0;
+    final left = Offset(padX, horizonY); // North extreme (+23.4°)
+    final right = Offset(size.width - padX, horizonY); // South extreme (-23.4°)
+    final midX = size.width / 2;
+    const apexY = 22.0;
+    final ctrl = Offset(midX, apexY - (horizonY - apexY) * 0.28);
 
-    canvas.drawCircle(
-      center,
-      haloRadius,
-      Paint()..color = goldColor.withValues(alpha: radiant ? 0.34 : 0.22),
+    // 1. Eastern Horizon baseline
+    canvas.drawLine(
+      Offset(10, horizonY),
+      Offset(size.width - 10, horizonY),
+      Paint()
+        ..color = axisColor.withValues(alpha: 0.75)
+        ..strokeWidth = 1.4,
     );
 
-    // 8 crisp solar rays so the Sun is unmistakable on every date
-    final rayPaint = Paint()
-      ..color = const Color(0xFFEA580C).withValues(alpha: radiant ? 0.9 : 0.72)
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 8; i++) {
-      final a = i * math.pi / 4;
+    // 2. Center Due-East (90° / Equinox) vertical reference dashed guide
+    final centerArcPt = _quadPoint(left, ctrl, right, 0.5);
+    final dashPaint = Paint()
+      ..color = labelColor.withValues(alpha: 0.35)
+      ..strokeWidth = 1.2;
+    for (double y = centerArcPt.dy + 3; y < horizonY; y += 5) {
       canvas.drawLine(
-        Offset(center.dx + rayInner * math.cos(a),
-            center.dy + rayInner * math.sin(a)),
-        Offset(center.dx + rayOuter * math.cos(a),
-            center.dy + rayOuter * math.sin(a)),
-        rayPaint,
+        Offset(midX, y),
+        Offset(midX, math.min(horizonY, y + 2.8)),
+        dashPaint,
       );
     }
 
-    canvas.drawCircle(
-      center,
-      coreRadius,
-      Paint()..color = const Color(0xFFF59E0B),
-    );
-    canvas.drawCircle(
-      center,
-      coreRadius * 0.52,
-      Paint()..color = const Color(0xFFFFFBEB),
-    );
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const padX = 22.0;
-    final baselineY = size.height - 16.0;
-    final left = Offset(padX, baselineY);
-    final right = Offset(size.width - padX, baselineY);
-    final midX = size.width / 2;
-
-    // 1. Horizon line
-    final horizonPaint = Paint()
-      ..color = horizonColor.withValues(alpha: 0.65)
-      ..strokeWidth = 1.2;
-    canvas.drawLine(
-      Offset(6, baselineY),
-      Offset(size.width - 6, baselineY),
-      horizonPaint,
-    );
-
-    // 2. Outer Solar Path (Solid Orange -> Gold -> Indigo)
-    const sunPeakY = 20.0;
-    final sunCtrl = Offset(midX, sunPeakY - (baselineY - sunPeakY) * 0.42);
-    final sunArc = Path()
+    // 3. Panoramic North <-> East <-> South Sunrise Migration Arc
+    final trackArc = Path()
       ..moveTo(left.dx, left.dy)
-      ..quadraticBezierTo(sunCtrl.dx, sunCtrl.dy, right.dx, right.dy);
+      ..quadraticBezierTo(ctrl.dx, ctrl.dy, right.dx, right.dy);
 
-    final sunFill = Path.from(sunArc)
-      ..lineTo(right.dx, baselineY)
-      ..lineTo(left.dx, baselineY)
+    final fillPath = Path.from(trackArc)
+      ..lineTo(right.dx, horizonY)
+      ..lineTo(left.dx, horizonY)
       ..close();
     canvas.drawPath(
-      sunFill,
+      fillPath,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            goldColor.withValues(alpha: 0.22),
+            goldColor.withValues(alpha: 0.20),
             goldColor.withValues(alpha: 0.02),
           ],
-        ).createShader(Rect.fromLTRB(left.dx, sunPeakY, right.dx, baselineY)),
+        ).createShader(Rect.fromLTRB(left.dx, apexY, right.dx, horizonY)),
     );
 
     canvas.drawPath(
-      sunArc,
+      trackArc,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
+        ..strokeWidth = 3.0
         ..strokeCap = StrokeCap.round
-        ..shader = LinearGradient(
+        ..shader = const LinearGradient(
           colors: [
-            const Color(0xFFEA580C),
-            goldColor,
-            const Color(0xFF6366F1),
+            Color(0xFF0D9488), // North (Teal)
+            Color(0xFFF59E0B), // Due East (Gold)
+            Color(0xFFC2410C), // South (Kumkuma-Saffron)
           ],
-        ).createShader(Rect.fromLTRB(left.dx, sunPeakY, right.dx, baselineY)),
+        ).createShader(Rect.fromLTRB(left.dx, apexY, right.dx, horizonY)),
     );
 
-    // Directional East -> West chevrons on Solar Path
-    for (final arrowT in const [0.25, 0.75]) {
-      final pt = _quadPoint(left, sunCtrl, right, arrowT);
-      final ang = _quadAngle(left, sunCtrl, right, arrowT);
+    // 4. Directional chevrons along the track showing 6-month travel direction
+    for (final cT in const [0.22, 0.50, 0.78]) {
+      final pt = _quadPoint(left, ctrl, right, cT);
+      var tangent = _quadAngle(left, ctrl, right, cT);
+      if (movingNorthward) {
+        // Flip arrow 180° so chevrons point Right -> Left (South -> North)
+        tangent += math.pi;
+      }
       _drawChevron(
         canvas,
         pt,
-        ang,
-        arrowT < 0.5 ? const Color(0xFFD97706) : const Color(0xFF6366F1),
+        tangent,
+        directionAccent.withValues(alpha: 0.72),
+        len: 5.0,
+        strokeWidth: 1.9,
       );
     }
 
-    // 3. Inner Lunar Path (Dashed Indigo-Silver curve, East -> West)
-    const moonPeakY = 44.0;
-    final moonLeft = Offset(padX + 12, baselineY);
-    final moonRight = Offset(size.width - padX - 12, baselineY);
-    final moonCtrl = Offset(midX, moonPeakY - (baselineY - moonPeakY) * 0.38);
-    final moonDashPaint = Paint()
-      ..color = const Color(0xFF6366F1).withValues(alpha: 0.62)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round;
+    // 5. Landmark endpoint dots: North (left), Due East (center), South (right)
+    canvas.drawCircle(left, 4.8, Paint()..color = const Color(0xFF0D9488));
+    canvas.drawCircle(
+      Offset(midX, horizonY),
+      3.6,
+      Paint()..color = const Color(0xFFF59E0B),
+    );
+    canvas.drawCircle(right, 4.8, Paint()..color = const Color(0xFFC2410C));
 
-    const segments = 26;
-    for (var i = 0; i < segments; i += 2) {
-      final t0 = i / segments;
-      final t1 = math.min(1.0, (i + 1) / segments);
-      final a = _quadPoint(moonLeft, moonCtrl, moonRight, t0);
-      final b = _quadPoint(moonLeft, moonCtrl, moonRight, t1);
-      canvas.drawLine(a, b, moonDashPaint);
-    }
+    // 6. Sun Position on this Date: map [-1..+1] -> [0..1]
+    final sunT = ((trackOffset + 1.0) / 2.0).clamp(0.0, 1.0);
+    final sunPt = _quadPoint(left, ctrl, right, sunT);
 
-    // Directional East -> West chevron on Lunar Path
-    final moonArrowPt = _quadPoint(moonLeft, moonCtrl, moonRight, 0.50);
-    final moonArrowAng = _quadAngle(moonLeft, moonCtrl, moonRight, 0.50);
-    _drawChevron(
-      canvas,
-      moonArrowPt,
-      moonArrowAng,
-      const Color(0xFF6366F1).withValues(alpha: 0.75),
-      len: 4.5,
+    // Vertical drop-line from Sun to the Eastern Horizon baseline
+    canvas.drawLine(
+      Offset(sunPt.dx, sunPt.dy + 9),
+      Offset(sunPt.dx, horizonY),
+      Paint()
+        ..color = const Color(0xFFEA580C).withValues(alpha: 0.45)
+        ..strokeWidth = 1.4,
+    );
+    canvas.drawCircle(
+      Offset(sunPt.dx, horizonY),
+      3.2,
+      Paint()..color = const Color(0xFFEA580C),
     );
 
-    // Horizon sunrise & sunset endpoints
-    canvas.drawCircle(left, 4.2, Paint()..color = const Color(0xFFEA580C));
-    canvas.drawCircle(right, 4.2, Paint()..color = const Color(0xFF6366F1));
-
-    // 4. Sun Position Emblem (Live on Today, Scrubbed time, or Solar Noon on other days)
-    if (sunProgress != null) {
-      final sunPt = _quadPoint(left, sunCtrl, right, sunProgress!);
-      _drawSunEmblem(canvas, sunPt, radiant: isLiveOrScrub);
-    } else if (sunBelowEast || sunBelowWest) {
-      final nightPt = sunBelowEast
-          ? Offset(left.dx - 6, baselineY + 8)
-          : Offset(right.dx + 6, baselineY + 8);
-      canvas.drawCircle(
-        nightPt,
-        6.0,
-        Paint()..color = const Color(0xFFF59E0B).withValues(alpha: 0.45),
+    // Bold directional motion vector arrow extending right out of the Sun orb!
+    var sunDirAngle = _quadAngle(left, ctrl, right, sunT);
+    if (movingNorthward) {
+      sunDirAngle += math.pi;
+    }
+    // Keep arrow inside track bounds when right at Solstice turnarounds
+    final canDrawLeadArrow =
+        (movingNorthward && sunT > 0.08) || (!movingNorthward && sunT < 0.92);
+    if (canDrawLeadArrow) {
+      final arrowStart = Offset(
+        sunPt.dx + 12.5 * math.cos(sunDirAngle),
+        sunPt.dy + 12.5 * math.sin(sunDirAngle),
+      );
+      final arrowTip = Offset(
+        sunPt.dx + 24.0 * math.cos(sunDirAngle),
+        sunPt.dy + 24.0 * math.sin(sunDirAngle),
+      );
+      canvas.drawLine(
+        arrowStart,
+        arrowTip,
+        Paint()
+          ..color = directionAccent
+          ..strokeWidth = 2.5
+          ..strokeCap = StrokeCap.round,
+      );
+      _drawChevron(
+        canvas,
+        arrowTip,
+        sunDirAngle,
+        directionAccent,
+        len: 6.0,
+        strokeWidth: 2.5,
       );
     }
 
-    // 5. Moon Position Emblem whenever Moon is above horizon at the shown time
-    if (moonProgress != null) {
-      final moonPt = _quadPoint(moonLeft, moonCtrl, moonRight, moonProgress!);
-      canvas.drawCircle(
-        moonPt,
-        11.0,
-        Paint()..color = const Color(0xFF6366F1).withValues(alpha: 0.26),
-      );
-      canvas.drawCircle(
-        moonPt,
-        5.8,
-        Paint()
-          ..color = Color.lerp(
-            const Color(0xFFCBD5E1),
-            const Color(0xFFFDE68A),
-            moonIllumination,
-          )!,
-      );
-      canvas.drawCircle(
-        moonPt,
-        5.8,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4
-          ..color = const Color(0xFF4338CA),
+    // Radiant 8-rayed Golden Sun Emblem
+    canvas.drawCircle(
+      sunPt,
+      16.0,
+      Paint()..color = goldColor.withValues(alpha: 0.34),
+    );
+    final rayPaint = Paint()
+      ..color = const Color(0xFFEA580C)
+      ..strokeWidth = 1.7
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 8; i++) {
+      final a = i * math.pi / 4;
+      canvas.drawLine(
+        Offset(sunPt.dx + 9.2 * math.cos(a), sunPt.dy + 9.2 * math.sin(a)),
+        Offset(sunPt.dx + 12.5 * math.cos(a), sunPt.dy + 12.5 * math.sin(a)),
+        rayPaint,
       );
     }
+    canvas.drawCircle(
+      sunPt,
+      7.2,
+      Paint()..color = const Color(0xFFF59E0B),
+    );
+    canvas.drawCircle(
+      sunPt,
+      3.8,
+      Paint()..color = const Color(0xFFFFFBEB),
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _SunMoonArcPainter old) =>
-      old.isLiveOrScrub != isLiveOrScrub ||
-      old.sunProgress != sunProgress ||
-      old.sunBelowEast != sunBelowEast ||
-      old.sunBelowWest != sunBelowWest ||
-      old.moonProgress != moonProgress;
+  bool shouldRepaint(covariant _EasternHorizonMigrationPainter old) =>
+      old.trackOffset != trackOffset ||
+      old.movingNorthward != movingNorthward ||
+      old.directionAccent != directionAccent;
 }
