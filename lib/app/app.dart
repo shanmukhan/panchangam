@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -66,6 +67,13 @@ class _TeluguPanchangamAppState extends ConsumerState<TeluguPanchangamApp> {
       ],
       routerDelegate: _routerDelegate,
       routeInformationParser: _routeParser,
+      builder: (context, child) {
+        final brightness = Theme.of(context).brightness;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: PanchangamTheme.systemUiStyle(brightness),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
   }
 }
@@ -220,8 +228,53 @@ class PanchangamDateDetailPage extends ConsumerWidget {
         );
 
         if (!useRail) {
+          final pureTe = mode == LanguageDisplayMode.telugu;
+          final returnLabel = switch (returnTab) {
+            1 => pureTe ? 'క్యాలెండర్' : 'Calendar',
+            2 => pureTe ? 'పండుగలు' : 'Festivals',
+            _ => pureTe ? 'నేఁడు' : 'Today',
+          };
+          final selectedDate = ref.watch(selectedDateProvider);
+          final now = DateTime.now();
+          final isToday = selectedDate.year == now.year &&
+              selectedDate.month == now.month &&
+              selectedDate.day == now.day;
+
           return Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                key: const Key('detail_back_button'),
+                tooltip: returnLabel,
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  Navigator.of(context).maybePop();
+                },
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+              titleSpacing: 0,
+              title: Text(
+                returnLabel,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              actions: [
+                if (!isToday)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: TextButton.icon(
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        ref.read(selectedDateProvider.notifier).goToday();
+                      },
+                      icon: const Icon(Icons.today_rounded, size: 17),
+                      label: Text(pureTe ? 'నేఁడు' : 'Today'),
+                    ),
+                  ),
+              ],
+            ),
             body: SafeArea(
+              top: false,
               child: detailBody,
             ),
           );
@@ -480,6 +533,7 @@ class PanchangamAdaptiveShell extends ConsumerWidget {
     );
 
     void onSelectTab(int index) {
+      HapticFeedback.selectionClick();
       // Tapping నేఁడు/Today while already on a date drill-down clears drill-down
       // and returns directly to today's Panchangam cleanly.
       if (index == 0 && ref.read(detailReturnTabProvider) != null) {
@@ -700,35 +754,46 @@ class PanchangamAdaptiveShell extends ConsumerWidget {
 
         return Scaffold(
           body: SafeArea(
+            bottom: false,
             child: SelectionArea(
               child: buildActivePage(),
             ),
           ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: activeTab,
-            onDestinationSelected: onSelectTab,
-            destinations: [
-              NavigationDestination(
-                icon: const Icon(Icons.wb_sunny_outlined),
-                selectedIcon: const Icon(Icons.wb_sunny_rounded),
-                label: labels[0],
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: cs.outlineVariant.withValues(alpha: 0.7),
+                  width: 1,
+                ),
               ),
-              NavigationDestination(
-                icon: const Icon(Icons.calendar_month_outlined),
-                selectedIcon: const Icon(Icons.calendar_month_rounded),
-                label: labels[1],
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.celebration_outlined),
-                selectedIcon: const Icon(Icons.celebration_rounded),
-                label: labels[2],
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.tune_outlined),
-                selectedIcon: const Icon(Icons.tune_rounded),
-                label: labels[3],
-              ),
-            ],
+            ),
+            child: NavigationBar(
+              selectedIndex: activeTab,
+              onDestinationSelected: onSelectTab,
+              destinations: [
+                NavigationDestination(
+                  icon: const Icon(Icons.wb_sunny_outlined),
+                  selectedIcon: const Icon(Icons.wb_sunny_rounded),
+                  label: labels[0],
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  selectedIcon: const Icon(Icons.calendar_month_rounded),
+                  label: labels[1],
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.celebration_outlined),
+                  selectedIcon: const Icon(Icons.celebration_rounded),
+                  label: labels[2],
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.tune_outlined),
+                  selectedIcon: const Icon(Icons.tune_rounded),
+                  label: labels[3],
+                ),
+              ],
+            ),
           ),
         );
       },

@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../calculation/astronomy/de440s_engine.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
 import '../../../domain/entities/convention_registry.dart';
 import '../../panchangam/application/panchangam_providers.dart';
@@ -21,6 +23,7 @@ class DebugInspectorScreen extends ConsumerWidget {
     final pureTe = mode == LanguageDisplayMode.telugu;
     final cs = Theme.of(context).colorScheme;
 
+    final dayForCopy = dailyAsync.value;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -28,8 +31,55 @@ class DebugInspectorScreen extends ConsumerWidget {
               ? 'ఖగోళ సాంకేతిక తనిఖీ (DE440s)'
               : 'Astronomical Debug Inspector',
         ),
+        actions: [
+          if (dayForCopy != null)
+            IconButton(
+              tooltip: pureTe ? 'వివరాలు కాపీ చేయండి' : 'Copy Diagnostics',
+              icon: const Icon(Icons.copy_all_rounded),
+              onPressed: () async {
+                await HapticFeedback.selectionClick();
+                final astro = dayForCopy.astronomy;
+                final loc = dayForCopy.location;
+                final profileKey = dayForCopy.config.buildProfileKey(
+                  engineId: astro.engineId,
+                  engineVersion: astro.engineVersion,
+                  latitude: loc.latitude,
+                  longitude: loc.longitude,
+                  elevationM: loc.elevationM,
+                  timezoneId: loc.timezoneId,
+                );
+                final report = [
+                  'Engine: ${astro.engineId} v${astro.engineVersion}',
+                  'SHA-256: ${DE440sSpkEngine.expectedDe440sSha256}',
+                  'Date: ${dayForCopy.englishCalendar.isoDate} (epochDay=${dayForCopy.englishCalendar.epochDay})',
+                  'Location: ${loc.cityNameEn} (${loc.latitude}, ${loc.longitude}, ${loc.elevationM}m, ${loc.timezoneId})',
+                  'Ayanamsa: ${astro.ayanamsaSpecId} = ${astro.ayanamsaDeg.toStringAsFixed(6)}°',
+                  'Sun Tropical: ${astro.sunTropicalLonDeg.toStringAsFixed(6)}° | Sidereal: ${astro.sunSiderealLonDeg.toStringAsFixed(6)}°',
+                  'Moon Sidereal: ${astro.moonSiderealLonDeg.toStringAsFixed(6)}° | Illum: ${astro.moonIlluminationPercent.toStringAsFixed(2)}%',
+                  'Sunrise UTC: ${astro.sunrise.utcDateTime?.toIso8601String() ?? '—'}',
+                  'Sunset UTC: ${astro.sunset.utcDateTime?.toIso8601String() ?? '—'}',
+                  'ProfileKey: $profileKey',
+                ].join('\n');
+                await Clipboard.setData(ClipboardData(text: report));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        pureTe
+                            ? 'ఖగోళ వివరాలు క్లిప్‌బోర్డ్‌కు కాపీ చేయబడ్డాయి'
+                            : 'Diagnostics copied to clipboard',
+                      ),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              },
+            ),
+        ],
       ),
-      body: SelectionArea(
+      body: SafeArea(
+        top: false,
+        child: SelectionArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final extra = math.max(0.0, (constraints.maxWidth - 1200.0) / 2.0);
@@ -181,6 +231,7 @@ class DebugInspectorScreen extends ConsumerWidget {
           },
         ),
       ),
+      ),
     );
   }
 }
@@ -233,6 +284,7 @@ class _InspectorCard extends StatelessWidget {
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               fontFamily: 'monospace',
                               fontWeight: FontWeight.w600,
+                              fontFeatures: PanchangamTypography.tabular,
                             ),
                       ),
                     ),

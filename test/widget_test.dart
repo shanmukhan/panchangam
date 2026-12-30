@@ -239,7 +239,7 @@ void main() {
     // 1. Switch to Calendar tab
     await tester.tap(find.text('Calendar'));
     await waitForAsyncRender(tester);
-    expect(find.textContaining('పంచాంగ క్యాలెండర్'), findsOneWidget);
+    expect(find.byKey(const Key('calendar_goto_date_button')), findsOneWidget);
     expect(find.byKey(const Key('cal_day_2026_3_19')), findsOneWidget);
 
     // Tap March 19 cell -> pushes dedicated Date Detail route with Back-to-Calendar

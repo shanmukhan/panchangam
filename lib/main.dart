@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 
@@ -12,6 +13,7 @@ import 'features/panchangam/application/panchangam_providers.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const _PanchangamBootstrapApp());
 }
 
@@ -105,43 +107,71 @@ class _PanchangamBootstrapAppState extends State<_PanchangamBootstrapApp> {
             child: Padding(
               padding: const EdgeInsets.all(28),
               child: _error == null
-                  ? const Column(
+                  ? Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        CircleAvatar(
-                          radius: 34,
-                          backgroundColor: PanchangamTheme.kumkuma,
-                          child: Text(
-                            'పం',
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                        Container(
+                          width: 78,
+                          height: 78,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: PanchangamTheme.diyaGlow
+                                  .withValues(alpha: 0.55),
+                              width: 2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: PanchangamTheme.diyaGlow
+                                    .withValues(alpha: 0.28),
+                                blurRadius: 24,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/icon/app_icon.png',
+                              width: 78,
+                              height: 78,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const CircleAvatar(
+                                radius: 39,
+                                backgroundColor: PanchangamTheme.kumkuma,
+                                child: Text(
+                                  'పం',
+                                  style: TextStyle(
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                        SizedBox(height: 18),
-                        Text(
+                        const SizedBox(height: 18),
+                        const Text(
                           'తెలుగు పంచాంగం',
                           style: TextStyle(
                             fontSize: 24,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: Color(0xFFFDE6A8),
                             height: 1.4,
                           ),
                         ),
-                        SizedBox(height: 4),
-                        Text(
+                        const SizedBox(height: 4),
+                        const Text(
                           'Initializing NASA JPL DE440s Ephemeris...',
                           style: TextStyle(
                             color: Colors.white70,
                             fontSize: 13,
                           ),
                         ),
-                        SizedBox(height: 20),
-                        SizedBox(
-                          width: 28,
-                          height: 28,
+                        const SizedBox(height: 20),
+                        const SizedBox(
+                          width: 26,
+                          height: 26,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.5,
                             color: PanchangamTheme.diyaGlow,

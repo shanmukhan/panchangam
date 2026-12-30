@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../calculation/astronomy/ayanamsa_spec.dart';
 import '../../../calculation/astronomy/de440s_engine.dart';
 import '../../../calculation/astronomy/horizon_solver.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
 import '../../../core/widgets/telugu_language_glyph.dart';
 import '../../../domain/entities/convention_registry.dart';
@@ -13,10 +16,13 @@ import '../../debug_inspector/presentation/debug_inspector_screen.dart';
 import '../../location/presentation/location_picker_sheet.dart';
 import '../../panchangam/application/panchangam_providers.dart';
 
-/// Settings, Astronomical Convention Registry & NAIF DE440s Licenses ("సెట్టింగ్స్ / Settings" tab).
+/// Settings, Astronomical Convention Registry & NAIF DE440s Licenses.
 ///
-/// Full-bleed edge-to-edge scrolling + 100% pure Telugu localization when
-/// `LanguageDisplayMode.telugu` is active + Telugu `'అ'` glyph instead of CJK `文A`.
+/// Modernised 2026 progressive-disclosure hierarchy:
+/// - Everyday Display & Location controls upfront
+/// - Collapsible Astronomical Conventions group with active summary pill
+/// - Non-truncating bottom-sheet option selectors (replacing cramped dropdowns)
+/// - Crisp Surya-Chandra app identity & diagnostics footer
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -30,6 +36,28 @@ class SettingsScreen extends ConsumerWidget {
     final extra = math.max(0.0, (viewportWidth - maxContent) / 2.0);
     return EdgeInsets.fromLTRB(basePad + extra, 12, basePad + extra, 32);
   }
+
+  static String _sunriseLabel(SunriseConvention v, bool pureTe) => switch (v) {
+        SunriseConvention.upperLimbStd => pureTe
+            ? 'సూర్య బింబ పై అంచు ప్రామాణికం (−0°50′)'
+            : 'Upper Limb Standard (−0°50′)',
+        SunriseConvention.imdRashtriya47 => pureTe
+            ? 'రాష్ట్రీయ పంచాంగ ప్రమాణం (−0°47′)'
+            : 'IMD Rashtriya Panchang (−0°47′)',
+        SunriseConvention.centreRefracted => pureTe
+            ? 'సూర్య బింబ కేంద్రం — వక్రీభవనం (−0°34′)'
+            : 'Disc Centre Refracted (−0°34′)',
+        SunriseConvention.centreGeometric => pureTe
+            ? 'సూర్య బింబ జ్యామితీయ కేంద్రం (0°00′)'
+            : 'Geometric Disc Centre (0°00′)',
+      };
+
+  static String _sunriseShort(SunriseConvention v, bool pureTe) => switch (v) {
+        SunriseConvention.upperLimbStd => pureTe ? 'పై అంచు' : 'Upper Limb',
+        SunriseConvention.imdRashtriya47 => pureTe ? 'రాష్ట్రీయ' : 'IMD −47′',
+        SunriseConvention.centreRefracted => pureTe ? 'కేంద్రం' : 'Centre',
+        SunriseConvention.centreGeometric => pureTe ? 'జ్యామితీయ' : 'Geometric',
+      };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,6 +77,10 @@ class SettingsScreen extends ConsumerWidget {
             final pureTe = mode == LanguageDisplayMode.telugu;
             final cfg = prefs.calculationConfig;
             final notifier = ref.read(preferencesProvider.notifier);
+
+            final conventionSummary = pureTe
+                ? '${cfg.ayanamsaSpec.displayNameTe} · ${_sunriseShort(cfg.sunriseConvention, true)} · ${cfg.festivalTradition.labelTe}'
+                : '${cfg.ayanamsaSpec.displayNameEn} · ${_sunriseShort(cfg.sunriseConvention, false)} · ${cfg.festivalTradition.labelEn}';
 
             return ListView(
               padding: pad,
@@ -87,6 +119,7 @@ class SettingsScreen extends ConsumerWidget {
                         subtitle: Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: SegmentedButton<LanguageDisplayMode>(
+                            showSelectedIcon: false,
                             segments: [
                               ButtonSegment(
                                 value: LanguageDisplayMode.bilingual,
@@ -102,9 +135,12 @@ class SettingsScreen extends ConsumerWidget {
                               ),
                             ],
                             selected: {prefs.languageMode},
-                            onSelectionChanged: (s) => notifier.updatePrefs(
-                              (c) => c.copyWith(languageMode: s.first),
-                            ),
+                            onSelectionChanged: (s) {
+                              HapticFeedback.selectionClick();
+                              notifier.updatePrefs(
+                                (c) => c.copyWith(languageMode: s.first),
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -121,6 +157,7 @@ class SettingsScreen extends ConsumerWidget {
                         subtitle: Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: SegmentedButton<String>(
+                            showSelectedIcon: false,
                             segments: [
                               ButtonSegment(
                                 value: 'SYSTEM',
@@ -136,9 +173,12 @@ class SettingsScreen extends ConsumerWidget {
                               ),
                             ],
                             selected: {prefs.themeMode},
-                            onSelectionChanged: (s) => notifier.updatePrefs(
-                              (c) => c.copyWith(themeMode: s.first),
-                            ),
+                            onSelectionChanged: (s) {
+                              HapticFeedback.selectionClick();
+                              notifier.updatePrefs(
+                                (c) => c.copyWith(themeMode: s.first),
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -156,9 +196,12 @@ class SettingsScreen extends ConsumerWidget {
                               : 'Use 14:30 instead of 02:30 PM',
                         ),
                         value: prefs.use24hFormat,
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(use24hFormat: v),
-                        ),
+                        onChanged: (v) {
+                          HapticFeedback.selectionClick();
+                          notifier.updatePrefs(
+                            (c) => c.copyWith(use24hFormat: v),
+                          );
+                        },
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -181,7 +224,7 @@ class SettingsScreen extends ConsumerWidget {
                         onTap: () => showLocationPickerSheet(context),
                       ),
                       const Divider(height: 1),
-                      _DropdownTile<StateHolidayScope>(
+                      _OptionPickerTile<StateHolidayScope>(
                         icon: Icons.account_balance_outlined,
                         title: pureTe
                             ? 'రాష్ట్ర ప్రభుత్వ సెలవుల పరిధి'
@@ -197,184 +240,210 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _SectionHeader(
-                        PanchangamFormatters.primaryText(
-                          'ఖగోళ & పంచాంగ సంప్రదాయాలు',
-                          'Astronomical Convention Registry',
-                          mode,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => notifier.updatePrefs(
-                        (c) => c.copyWith(
-                          calculationConfig: const CalculationConfig(),
-                        ),
-                      ),
-                      child: Text(
-                        pureTe ? 'మూల అమరికలు' : 'Reset Defaults',
-                      ),
-                    ),
-                  ],
+                _SectionHeader(
+                  PanchangamFormatters.primaryText(
+                    'ఖగోళ & పంచాంగ సంప్రదాయాలు',
+                    'Astronomical Conventions',
+                    mode,
+                  ),
                 ),
                 Card(
-                  child: Column(
-                    children: [
-                      _DropdownTile<AyanamsaSpec>(
-                        icon: Icons.explore_outlined,
-                        title: PanchangamFormatters.inlineText(
-                          'అయనాంశం',
-                          'Ayanamsa',
-                          mode,
-                        ),
-                        value: cfg.ayanamsaSpec,
-                        items: AyanamsaSpec.all,
-                        labelBuilder: (v) =>
-                            pureTe ? v.displayNameTe : v.displayNameEn,
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(
-                            calculationConfig:
-                                c.calculationConfig.copyWith(ayanamsaSpec: v),
+                  clipBehavior: Clip.antiAlias,
+                  child: Theme(
+                    data: Theme.of(context).copyWith(
+                      dividerColor: Colors.transparent,
+                    ),
+                    child: ExpansionTile(
+                      leading: Icon(Icons.explore_outlined, color: cs.primary),
+                      title: Text(
+                        pureTe
+                            ? 'పంచాంగ గణన సంప్రదాయాలు (7)'
+                            : 'Panchangam Calculation Rules (7)',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      subtitle: Text(
+                        conventionSummary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                      children: [
+                        const Divider(height: 1),
+                        _OptionPickerTile<AyanamsaSpec>(
+                          icon: Icons.explore_outlined,
+                          title: PanchangamFormatters.inlineText(
+                            'అయనాంశం',
+                            'Ayanamsa',
+                            mode,
+                          ),
+                          value: cfg.ayanamsaSpec,
+                          items: AyanamsaSpec.all,
+                          labelBuilder: (v) =>
+                              pureTe ? v.displayNameTe : v.displayNameEn,
+                          onChanged: (v) => notifier.updatePrefs(
+                            (c) => c.copyWith(
+                              calculationConfig:
+                                  c.calculationConfig.copyWith(ayanamsaSpec: v),
+                            ),
                           ),
                         ),
-                      ),
-                      const Divider(height: 1),
-                      _DropdownTile<SunriseConvention>(
-                        icon: Icons.wb_twilight_rounded,
-                        title: pureTe
-                            ? 'సూర్యోదయ గణన సంప్రదాయం'
-                            : 'Sunrise Convention',
-                        value: cfg.sunriseConvention,
-                        items: SunriseConvention.values,
-                        labelBuilder: (v) => switch (v) {
-                          SunriseConvention.upperLimbStd => pureTe
-                              ? 'సూర్య బింబ పై అంచు ప్రామాణికం (−0°50′)'
-                              : 'Upper Limb Standard (−0°50′)',
-                          SunriseConvention.imdRashtriya47 => pureTe
-                              ? 'రాష్ట్రీయ పంచాంగ ప్రమాణం (−0°47′)'
-                              : 'IMD Rashtriya Panchang (−0°47′)',
-                          SunriseConvention.centreRefracted => pureTe
-                              ? 'సూర్య బింబ కేంద్రం — వక్రీభవనం (−0°34′)'
-                              : 'Disc Centre Refracted (−0°34′)',
-                          SunriseConvention.centreGeometric => pureTe
-                              ? 'సూర్య బింబ జ్యామితీయ కేంద్రం (0°00′)'
-                              : 'Geometric Disc Centre (0°00′)',
-                        },
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(
-                            calculationConfig: c.calculationConfig
-                                .copyWith(sunriseConvention: v),
+                        const Divider(height: 1),
+                        _OptionPickerTile<SunriseConvention>(
+                          icon: Icons.wb_twilight_rounded,
+                          title: pureTe
+                              ? 'సూర్యోదయ గణన సంప్రదాయం'
+                              : 'Sunrise Convention',
+                          value: cfg.sunriseConvention,
+                          items: SunriseConvention.values,
+                          labelBuilder: (v) => _sunriseLabel(v, pureTe),
+                          onChanged: (v) => notifier.updatePrefs(
+                            (c) => c.copyWith(
+                              calculationConfig: c.calculationConfig
+                                  .copyWith(sunriseConvention: v),
+                            ),
                           ),
                         ),
-                      ),
-                      const Divider(height: 1),
-                      SwitchListTile(
-                        secondary: const Icon(Icons.terrain_rounded),
-                        title: Text(
-                          pureTe
-                              ? 'పరిశీలకుని సముద్రమట్ట ఎత్తు సవరణ'
-                              : 'Apply Observer Elevation Dip',
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.terrain_rounded),
+                          title: Text(
+                            pureTe
+                                ? 'పరిశీలకుని సముద్రమట్ట ఎత్తు సవరణ'
+                                : 'Observer Elevation Dip',
+                          ),
+                          subtitle: Text(
+                            pureTe
+                                ? 'ఆఫ్ చేసినప్పుడు ప్రామాణిక పంచాంగ క్షితిజ సమాంతరానికి సరిపోలుతుంది'
+                                : 'Off matches standard almanac sea-level horizon',
+                          ),
+                          value: cfg.applyElevationDip,
+                          onChanged: (v) {
+                            HapticFeedback.selectionClick();
+                            notifier.updatePrefs(
+                              (c) => c.copyWith(
+                                calculationConfig: c.calculationConfig
+                                    .copyWith(applyElevationDip: v),
+                              ),
+                            );
+                          },
                         ),
-                        subtitle: Text(
-                          pureTe
-                              ? 'ఆఫ్ చేసినప్పుడు ప్రామాణిక పంచాంగ క్షితిజ సమాంతరానికి సరిపోలుతుంది'
-                              : 'Off matches standard almanac sea-level horizon',
-                        ),
-                        value: cfg.applyElevationDip,
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(
-                            calculationConfig: c.calculationConfig
-                                .copyWith(applyElevationDip: v),
+                        const Divider(height: 1),
+                        _OptionPickerTile<DayLabelPolicy>(
+                          icon: Icons.label_outline_rounded,
+                          title: pureTe
+                              ? 'దిన తిథి నిర్ణయ విధానం'
+                              : 'Day Label Policy',
+                          value: cfg.dayLabelPolicy,
+                          items: DayLabelPolicy.values,
+                          labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
+                          onChanged: (v) => notifier.updatePrefs(
+                            (c) => c.copyWith(
+                              calculationConfig: c.calculationConfig
+                                  .copyWith(dayLabelPolicy: v),
+                            ),
                           ),
                         ),
-                      ),
-                      const Divider(height: 1),
-                      _DropdownTile<DayLabelPolicy>(
-                        icon: Icons.label_outline_rounded,
-                        title: pureTe
-                            ? 'దిన తిథి నిర్ణయ విధానం'
-                            : 'Day Label Policy',
-                        value: cfg.dayLabelPolicy,
-                        items: DayLabelPolicy.values,
-                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(
-                            calculationConfig: c.calculationConfig
-                                .copyWith(dayLabelPolicy: v),
+                        const Divider(height: 1),
+                        _OptionPickerTile<FestivalTradition>(
+                          icon: Icons.temple_hindu_outlined,
+                          title: pureTe
+                              ? 'పండుగల సంప్రదాయం'
+                              : 'Festival Sampradaya',
+                          value: cfg.festivalTradition,
+                          items: FestivalTradition.values,
+                          labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
+                          onChanged: (v) => notifier.updatePrefs(
+                            (c) => c.copyWith(
+                              calculationConfig: c.calculationConfig
+                                  .copyWith(festivalTradition: v),
+                            ),
                           ),
                         ),
-                      ),
-                      const Divider(height: 1),
-                      _DropdownTile<FestivalTradition>(
-                        icon: Icons.temple_hindu_outlined,
-                        title: pureTe
-                            ? 'పండుగల సంప్రదాయం'
-                            : 'Festival Sampradaya',
-                        value: cfg.festivalTradition,
-                        items: FestivalTradition.values,
-                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(
-                            calculationConfig: c.calculationConfig
-                                .copyWith(festivalTradition: v),
+                        const Divider(height: 1),
+                        _OptionPickerTile<SankrantiRulePack>(
+                          icon: Icons.wb_sunny_outlined,
+                          title: pureTe
+                              ? 'మకర సంక్రాంతి నిర్ణయ నియమం'
+                              : 'Makara Sankranti Rule',
+                          value: cfg.sankrantiRulePack,
+                          items: SankrantiRulePack.values,
+                          labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
+                          onChanged: (v) => notifier.updatePrefs(
+                            (c) => c.copyWith(
+                              calculationConfig: c.calculationConfig
+                                  .copyWith(sankrantiRulePack: v),
+                            ),
                           ),
                         ),
-                      ),
-                      const Divider(height: 1),
-                      _DropdownTile<SankrantiRulePack>(
-                        icon: Icons.sunny,
-                        title: pureTe
-                            ? 'మకర సంక్రాంతి నిర్ణయ నియమం'
-                            : 'Makara Sankranti Rule',
-                        value: cfg.sankrantiRulePack,
-                        items: SankrantiRulePack.values,
-                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(
-                            calculationConfig: c.calculationConfig
-                                .copyWith(sankrantiRulePack: v),
+                        const Divider(height: 1),
+                        _OptionPickerTile<AyanaScheme>(
+                          icon: Icons.swap_vert_rounded,
+                          title: pureTe ? 'అయన విధానం' : 'Ayana Scheme',
+                          value: cfg.ayanaScheme,
+                          items: AyanaScheme.values,
+                          labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
+                          onChanged: (v) => notifier.updatePrefs(
+                            (c) => c.copyWith(
+                              calculationConfig:
+                                  c.calculationConfig.copyWith(ayanaScheme: v),
+                            ),
                           ),
                         ),
-                      ),
-                      const Divider(height: 1),
-                      _DropdownTile<AyanaScheme>(
-                        icon: Icons.swap_vert_rounded,
-                        title: pureTe ? 'అయన విధానం' : 'Ayana Scheme',
-                        value: cfg.ayanaScheme,
-                        items: AyanaScheme.values,
-                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(
-                            calculationConfig:
-                                c.calculationConfig.copyWith(ayanaScheme: v),
+                        const Divider(height: 1),
+                        _OptionPickerTile<RuthuvuScheme>(
+                          icon: Icons.eco_outlined,
+                          title: pureTe
+                              ? 'ఋతువు విధానం'
+                              : 'Ruthuvu (Season) Scheme',
+                          value: cfg.ruthuvuScheme,
+                          items: RuthuvuScheme.values,
+                          labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
+                          onChanged: (v) => notifier.updatePrefs(
+                            (c) => c.copyWith(
+                              calculationConfig: c.calculationConfig
+                                  .copyWith(ruthuvuScheme: v),
+                            ),
                           ),
                         ),
-                      ),
-                      const Divider(height: 1),
-                      _DropdownTile<RuthuvuScheme>(
-                        icon: Icons.eco_outlined,
-                        title: pureTe ? 'ఋతువు విధానం' : 'Ruthuvu (Season) Scheme',
-                        value: cfg.ruthuvuScheme,
-                        items: RuthuvuScheme.values,
-                        labelBuilder: (v) => pureTe ? v.labelTe : v.labelEn,
-                        onChanged: (v) => notifier.updatePrefs(
-                          (c) => c.copyWith(
-                            calculationConfig:
-                                c.calculationConfig.copyWith(ruthuvuScheme: v),
+                        const Divider(height: 1),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                notifier.updatePrefs(
+                                  (c) => c.copyWith(
+                                    calculationConfig:
+                                        const CalculationConfig(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.restore_rounded, size: 17),
+                              label: Text(
+                                pureTe ? 'మూల అమరికలు' : 'Reset Defaults',
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
                 _SectionHeader(
                   pureTe
                       ? 'సాంకేతిక తనిఖీ & ప్రమాణాలు'
-                      : 'Developer & Provenance',
+                      : 'Diagnostics & Provenance',
                 ),
                 Card(
                   child: Column(
@@ -390,8 +459,8 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                         subtitle: Text(
                           pureTe
-                              ? 'సూర్య చంద్ర రేఖాంశాలు, ΔT, ప్రొఫైల్ కీ & సూర్యోదయ సమయాల పరిశీలన'
-                              : 'Inspect raw DE440s longitudes, ΔT, profileKey & horizon timestamps',
+                              ? 'సూర్య చంద్ర రేఖాంశాలు, ΔT, ప్రొఫైల్ కీ & సూర్యోదయ సమయాలు'
+                              : 'Raw DE440s longitudes, ΔT, profileKey & UTC horizon times',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () {
@@ -404,7 +473,16 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       const Divider(height: 1),
                       ListTile(
-                        leading: const Icon(Icons.verified_user_outlined),
+                        leading: ClipOval(
+                          child: Image.asset(
+                            'assets/icon/app_icon.png',
+                            width: 30,
+                            height: 30,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) =>
+                                const Icon(Icons.verified_user_outlined),
+                          ),
+                        ),
                         title: Text(
                           pureTe
                               ? 'ఖగోళ మూలాలు & సాఫ్ట్‌వేర్ అనుమతులు'
@@ -412,8 +490,8 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                         subtitle: Text(
                           pureTe
-                              ? 'నాసా జె.పి.ఎల్ DE440s వివరాలు & ఓపెన్ సోర్స్ లైసెన్సులు'
-                              : 'NASA JPL NAIF DE440s acknowledgement & third-party licenses',
+                              ? 'నాసా జె.పి.ఎల్ DE440s (1849–2150) · 100% ఆఫ్‌లైన్'
+                              : 'NASA JPL DE440s (1849–2150) · 100% Offline · v0.1.0',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => _showAttributionDialog(context, pureTe),
@@ -491,6 +569,7 @@ class SettingsScreen extends ConsumerWidget {
                 applicationVersion: '0.1.0+1',
                 applicationLegalese:
                     'NASA JPL NAIF DE440s ephemeris kernel (Public Domain). '
+                    'Noto Sans Telugu (SIL OFL 1.1). '
                     'All runtime dependencies are BSD/MIT/Apache-2.0 licensed.',
               );
             },
@@ -527,8 +606,10 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _DropdownTile<T> extends StatelessWidget {
-  const _DropdownTile({
+/// Non-truncating modern mobile preference row that opens a sleek modal sheet
+/// displaying full multi-line Telugu/English labels for every option.
+class _OptionPickerTile<T> extends StatelessWidget {
+  const _OptionPickerTile({
     required this.icon,
     required this.title,
     required this.value,
@@ -544,53 +625,128 @@ class _DropdownTile<T> extends StatelessWidget {
   final String Function(T) labelBuilder;
   final ValueChanged<T> onChanged;
 
+  Future<void> _openSheet(BuildContext context) async {
+    unawaited(HapticFeedback.selectionClick());
+    final cs = Theme.of(context).colorScheme;
+    final selected = await showModalBottomSheet<T>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (_, idx) {
+                    final item = items[idx];
+                    final isActive = item == value;
+                    return Material(
+                      color: isActive
+                          ? cs.primary.withValues(alpha: 0.14)
+                          : cs.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(PanchangamRadii.sm),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(PanchangamRadii.sm),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.of(ctx).pop(item);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius:
+                                BorderRadius.circular(PanchangamRadii.sm),
+                            border: Border.all(
+                              color: isActive ? cs.primary : cs.outlineVariant,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  labelBuilder(item),
+                                  style: Theme.of(ctx)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                        fontWeight: isActive
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: isActive
+                                            ? cs.primary
+                                            : cs.onSurface,
+                                      ),
+                                ),
+                              ),
+                              if (isActive) ...[
+                                const SizedBox(width: 8),
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  color: cs.primary,
+                                  size: 20,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selected != null && selected != value) {
+      onChanged(selected);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 18),
-              const SizedBox(width: 10),
-              Expanded(
-                child:
-                    Text(title, style: Theme.of(context).textTheme.titleSmall),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<T>(
-            initialValue: value,
-            isExpanded: true,
-            decoration: InputDecoration(
-              isDense: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-            ),
-            items: [
-              for (final item in items)
-                DropdownMenuItem<T>(
-                  value: item,
-                  child: Text(
-                    labelBuilder(item),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: (v) {
-              if (v != null) onChanged(v);
-            },
-          ),
-        ],
+    final cs = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: Icon(icon, size: 20, color: cs.onSurfaceVariant),
+      title: Text(
+        title,
+        style: Theme.of(context).textTheme.titleSmall,
       ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          labelBuilder(value),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: cs.primary,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+      ),
+      trailing: Icon(
+        Icons.unfold_more_rounded,
+        size: 20,
+        color: cs.onSurfaceVariant,
+      ),
+      onTap: () => _openSheet(context),
     );
   }
 }

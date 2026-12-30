@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
 import '../../../domain/entities/convention_registry.dart';
 import '../../../domain/entities/geo_location.dart';
@@ -43,10 +45,23 @@ class _LocationPickerSheetState extends ConsumerState<LocationPickerSheet> {
   }
 
   Future<void> _selectLocation(GeoLocation loc) async {
+    await HapticFeedback.selectionClick();
     await ref
         .read(preferencesProvider.notifier)
         .updatePrefs((c) => c.copyWith(activeLocationId: loc.id));
     if (mounted) Navigator.of(context).pop();
+  }
+
+  static String _shortTzLabel(String tzId) {
+    if (tzId == 'Asia/Kolkata') return 'IST';
+    final slash = tzId.lastIndexOf('/');
+    return (slash >= 0 ? tzId.substring(slash + 1) : tzId).replaceAll('_', ' ');
+  }
+
+  static String _compactCoords(double lat, double lon) {
+    final ns = lat >= 0 ? 'N' : 'S';
+    final ew = lon >= 0 ? 'E' : 'W';
+    return '${lat.abs().toStringAsFixed(2)}°$ns, ${lon.abs().toStringAsFixed(2)}°$ew';
   }
 
   Future<void> _detectGpsLocation() async {
@@ -303,24 +318,35 @@ class _LocationPickerSheetState extends ConsumerState<LocationPickerSheet> {
                         final isSelected = loc.id == activeId;
                         return Card(
                           color: isSelected
-                              ? cs.primaryContainer.withValues(alpha: 0.55)
-                              : null,
+                              ? cs.primary.withValues(alpha: 0.14)
+                              : cs.surfaceContainerLow,
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(PanchangamRadii.md),
+                            side: BorderSide(
+                              color: isSelected ? cs.primary : cs.outlineVariant,
+                              width: isSelected ? 1.5 : 1.0,
+                            ),
+                          ),
                           child: ListTile(
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius:
+                                  BorderRadius.circular(PanchangamRadii.md),
                             ),
                             onTap: () => _selectLocation(loc),
                             leading: CircleAvatar(
                               backgroundColor: isSelected
                                   ? cs.primary
-                                  : cs.surfaceContainerHighest,
+                                  : cs.surfaceContainerHigh,
                               foregroundColor: isSelected
                                   ? cs.onPrimary
                                   : cs.onSurfaceVariant,
                               child: Icon(
-                                loc.isBuiltin
-                                    ? Icons.location_city_rounded
-                                    : Icons.pin_drop_rounded,
+                                isSelected
+                                    ? Icons.check_rounded
+                                    : (loc.isBuiltin
+                                        ? Icons.location_city_rounded
+                                        : Icons.pin_drop_rounded),
                                 size: 20,
                               ),
                             ),
@@ -330,6 +356,8 @@ class _LocationPickerSheetState extends ConsumerState<LocationPickerSheet> {
                                 loc.cityNameEn,
                                 mode,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontWeight: isSelected
                                     ? FontWeight.w700
@@ -338,9 +366,14 @@ class _LocationPickerSheetState extends ConsumerState<LocationPickerSheet> {
                             ),
                             subtitle: Text(
                               '${PanchangamFormatters.primaryText(loc.stateRegionTe, loc.stateRegionEn, mode)} · '
-                              '${loc.latitude.toStringAsFixed(2)}°, ${loc.longitude.toStringAsFixed(2)}° · ${loc.timezoneId}',
-                              maxLines: 2,
+                              '${_compactCoords(loc.latitude, loc.longitude)} · ${_shortTzLabel(loc.timezoneId)}',
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant,
+                                fontFeatures: PanchangamTypography.tabular,
+                              ),
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,

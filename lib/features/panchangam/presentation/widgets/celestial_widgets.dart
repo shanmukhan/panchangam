@@ -349,9 +349,11 @@ class SunArcWidget extends StatelessWidget {
           : 'తూర్పుకు $absOff° దక్షిణంగా (ఆగ్నేయం $azStr° · క్రాంతి $decSign$decAbs°)';
     }
 
-    final directionAccent = mig.movingNorthward
-        ? const Color(0xFF0D9488) // Teal-emerald for Northward
-        : const Color(0xFFD97706); // Warm saffron-amber for Southward
+    final pc = context.panchangamColors;
+    final directionAccent =
+        mig.movingNorthward ? pc.horizonNorthFg : pc.horizonSouthFg;
+    final directionBg =
+        mig.movingNorthward ? pc.horizonNorthBg : pc.horizonSouthBg;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -371,19 +373,19 @@ class SunArcWidget extends StatelessWidget {
                   ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: directionAccent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
+                color: directionBg,
+                borderRadius: BorderRadius.circular(PanchangamRadii.pill),
                 border: Border.all(
-                  color: directionAccent.withValues(alpha: 0.40),
+                  color: directionAccent.withValues(alpha: 0.42),
                 ),
               ),
               child: Text(
                 directionBadge,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: directionAccent,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
               ),
             ),
@@ -395,10 +397,10 @@ class SunArcWidget extends StatelessWidget {
         Container(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
           decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest.withValues(alpha: 0.32),
-            borderRadius: BorderRadius.circular(14),
+            color: cs.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(PanchangamRadii.md),
             border: Border.all(
-              color: cs.outlineVariant.withValues(alpha: 0.45),
+              color: cs.outlineVariant.withValues(alpha: 0.7),
             ),
           ),
           child: Column(
@@ -433,8 +435,8 @@ class SunArcWidget extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: const Color(0xFF0D9488),
-                                    fontWeight: FontWeight.w800,
+                                    color: pc.horizonNorthFg,
+                                    fontWeight: FontWeight.w700,
                                   ),
                         ),
                         Text(
@@ -445,6 +447,7 @@ class SunArcWidget extends StatelessWidget {
                               Theme.of(context).textTheme.labelSmall?.copyWith(
                                     fontSize: 10,
                                     color: cs.onSurfaceVariant,
+                                    fontFeatures: PanchangamTypography.tabular,
                                   ),
                         ),
                       ],
@@ -460,7 +463,7 @@ class SunArcWidget extends StatelessWidget {
                               : (onlyEn ? 'Due East' : 'తూర్పు · East'),
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                     color: cs.onSurface,
                                   ),
                         ),
@@ -470,6 +473,7 @@ class SunArcWidget extends StatelessWidget {
                               Theme.of(context).textTheme.labelSmall?.copyWith(
                                     fontSize: 10,
                                     color: cs.onSurfaceVariant,
+                                    fontFeatures: PanchangamTypography.tabular,
                                   ),
                         ),
                       ],
@@ -488,8 +492,8 @@ class SunArcWidget extends StatelessWidget {
                           textAlign: TextAlign.end,
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: const Color(0xFFC2410C),
-                                    fontWeight: FontWeight.w800,
+                                    color: pc.horizonSouthFg,
+                                    fontWeight: FontWeight.w700,
                                   ),
                         ),
                         Text(
@@ -501,6 +505,7 @@ class SunArcWidget extends StatelessWidget {
                               Theme.of(context).textTheme.labelSmall?.copyWith(
                                     fontSize: 10,
                                     color: cs.onSurfaceVariant,
+                                    fontFeatures: PanchangamTypography.tabular,
                                   ),
                         ),
                       ],
@@ -515,8 +520,11 @@ class SunArcWidget extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: cs.primaryContainer.withValues(alpha: 0.38),
+                  color: cs.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: cs.outlineVariant.withValues(alpha: 0.7),
+                  ),
                 ),
                 child: Text(
                   positionSummary,
@@ -524,6 +532,7 @@ class SunArcWidget extends StatelessWidget {
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: cs.onSurface,
+                        fontFeatures: PanchangamTypography.tabular,
                       ),
                 ),
               ),
@@ -660,10 +669,10 @@ class _HorizonMetric extends StatelessWidget {
           ),
         Text(
           value,
-          style: Theme.of(context)
-              .textTheme
-              .titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: PanchangamTypography.tabular,
+              ),
         ),
       ],
     );

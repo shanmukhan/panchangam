@@ -1,18 +1,23 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
+import '../../../core/widgets/panchangam_ui.dart';
 import '../../../domain/entities/convention_registry.dart';
 import '../../../domain/entities/panchangam_entities.dart';
 import '../../panchangam/application/panchangam_providers.dart';
 
 /// Festivals & Government Holidays Explorer ("పండుగలు / Festivals" tab).
 ///
-/// Full-bleed edge-to-edge scrolling + 100% pure Telugu words in Telugu mode
-/// (Telugu date badges `జన 2 బుధ`, Telugu *Kala-vyapti* labels, Telugu holiday chips).
+/// Modernised 2026 mobile UX:
+/// - Animated shimmer skeleton during 365-day cold calculation (zero blank void)
+/// - Non-clipping Monthly Vratams toggle row across all font scales
+/// - WCAG AAA high-contrast Dark & Light holiday badges via [PanchangamColors]
+/// - Clean end-user Gazette status copy (no internal developer IDs)
 class FestivalsExplorerScreen extends ConsumerStatefulWidget {
   const FestivalsExplorerScreen({super.key});
 
@@ -45,6 +50,7 @@ class _FestivalsExplorerScreenState
   void _jumpToIsoDate(String iso) {
     final parts = iso.split('-');
     if (parts.length == 3) {
+      HapticFeedback.selectionClick();
       final d = DateTime.utc(
         int.parse(parts[0]),
         int.parse(parts[1]),
@@ -54,8 +60,11 @@ class _FestivalsExplorerScreenState
     }
   }
 
-  static EdgeInsets _responsivePagePadding(double viewportWidth,
-      {double top = 8, double bottom = 28}) {
+  static EdgeInsets _responsivePagePadding(
+    double viewportWidth, {
+    double top = 8,
+    double bottom = 28,
+  }) {
     const maxContent = 1680.0;
     final basePad = viewportWidth >= 1200
         ? 28.0
@@ -78,7 +87,7 @@ class _FestivalsExplorerScreenState
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
-        final headerPad = _responsivePagePadding(w, top: 12, bottom: 8);
+        final headerPad = _responsivePagePadding(w, top: 10, bottom: 8);
         final listPad = _responsivePagePadding(w, top: 4, bottom: 28);
 
         return Column(
@@ -99,49 +108,79 @@ class _FestivalsExplorerScreenState
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                       ),
-                      IconButton.filledTonal(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(
-                            () => _year = (_year - 1).clamp(1850, 2149)),
-                        icon: const Icon(Icons.chevron_left_rounded),
+                      IconButton(
+                        tooltip: pureTe ? 'మునుపటి సంవత్సరం' : 'Previous Year',
+                        style: IconButton.styleFrom(
+                          backgroundColor: cs.surfaceContainerHigh,
+                          foregroundColor: cs.onSurface,
+                          minimumSize: const Size(40, 40),
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          setState(
+                            () => _year = (_year - 1).clamp(1850, 2149),
+                          );
+                        },
+                        icon: const Icon(Icons.chevron_left_rounded, size: 22),
                       ),
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Text(
                           '$_year',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: PanchangamTypography.tabular,
+                                  ),
                         ),
                       ),
-                      IconButton.filledTonal(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(
-                            () => _year = (_year + 1).clamp(1850, 2149)),
-                        icon: const Icon(Icons.chevron_right_rounded),
+                      IconButton(
+                        tooltip: pureTe ? 'తదుపరి సంవత్సరం' : 'Next Year',
+                        style: IconButton.styleFrom(
+                          backgroundColor: cs.surfaceContainerHigh,
+                          foregroundColor: cs.onSurface,
+                          minimumSize: const Size(40, 40),
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          setState(
+                            () => _year = (_year + 1).clamp(1850, 2149),
+                          );
+                        },
+                        icon: const Icon(Icons.chevron_right_rounded, size: 22),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  SegmentedButton<bool>(
-                    segments: [
-                      ButtonSegment<bool>(
-                        value: false,
-                        icon: const Icon(Icons.celebration_rounded, size: 17),
-                        label: Text(pureTe ? 'పండుగలు' : 'Festivals'),
-                      ),
-                      ButtonSegment<bool>(
-                        value: true,
-                        icon: const Icon(Icons.account_balance_rounded,
-                            size: 17),
-                        label:
-                            Text(pureTe ? 'ప్రభుత్వ సెలవులు' : 'Govt Holidays'),
-                      ),
-                    ],
-                    selected: {_showHolidays},
-                    onSelectionChanged: (s) =>
-                        setState(() => _showHolidays = s.first),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment<bool>(
+                          value: false,
+                          icon: const Icon(Icons.celebration_rounded, size: 17),
+                          label: Text(pureTe ? 'పండుగలు' : 'Festivals'),
+                        ),
+                        ButtonSegment<bool>(
+                          value: true,
+                          icon: const Icon(
+                            Icons.account_balance_rounded,
+                            size: 17,
+                          ),
+                          label: Text(
+                            pureTe ? 'ప్రభుత్వ సెలవులు' : 'Govt Holidays',
+                          ),
+                        ),
+                      ],
+                      selected: {_showHolidays},
+                      onSelectionChanged: (s) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _showHolidays = s.first);
+                      },
+                    ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -163,27 +202,81 @@ class _FestivalsExplorerScreenState
                                 setState(() => _query = '');
                               },
                             ),
-                      filled: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
                       contentPadding: const EdgeInsets.symmetric(vertical: 10),
                     ),
                   ),
                   const SizedBox(height: 8),
                   if (!_showHolidays)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FilterChip(
-                        label: Text(
-                          pureTe
-                              ? 'మాస వ్రతాలు చేర్చండి (ఏకాదశి, ప్రదోషం, సంకష్టి)'
-                              : 'Include Monthly Vratams (Ekadashi, Pradosham, Sankashti)',
+                    InkWell(
+                      borderRadius: BorderRadius.circular(PanchangamRadii.sm),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(
+                          () => _includeMonthlyVratams = !_includeMonthlyVratams,
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
-                        selected: _includeMonthlyVratams,
-                        onSelected: (v) =>
-                            setState(() => _includeMonthlyVratams = v),
+                        decoration: BoxDecoration(
+                          color: _includeMonthlyVratams
+                              ? cs.primary.withValues(alpha: 0.14)
+                              : cs.surfaceContainerLow,
+                          borderRadius:
+                              BorderRadius.circular(PanchangamRadii.sm),
+                          border: Border.all(
+                            color: _includeMonthlyVratams
+                                ? cs.primary.withValues(alpha: 0.55)
+                                : cs.outlineVariant,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              _includeMonthlyVratams
+                                  ? Icons.check_circle_rounded
+                                  : Icons.circle_outlined,
+                              size: 18,
+                              color: _includeMonthlyVratams
+                                  ? cs.primary
+                                  : cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    pureTe
+                                        ? 'మాస వ్రతాలు చేర్చండి'
+                                        : 'Include Monthly Vratams',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge
+                                        ?.copyWith(
+                                          color: _includeMonthlyVratams
+                                              ? cs.primary
+                                              : cs.onSurface,
+                                        ),
+                                  ),
+                                  Text(
+                                    pureTe
+                                        ? 'ఏకాదశి · ప్రదోషం · సంకష్టహర చతుర్థి'
+                                        : 'Ekadashi · Pradosham · Sankashti Chaturthi',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(color: cs.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     )
                   else
@@ -202,8 +295,10 @@ class _FestivalsExplorerScreenState
                             ChoiceChip(
                               label: Text(pureTe ? opt.$3 : opt.$2),
                               selected: _holidayFilter == opt.$1,
-                              onSelected: (_) =>
-                                  setState(() => _holidayFilter = opt.$1),
+                              onSelected: (_) {
+                                HapticFeedback.selectionClick();
+                                setState(() => _holidayFilter = opt.$1);
+                              },
                             ),
                             const SizedBox(width: 6),
                           ],
@@ -296,9 +391,15 @@ class _FestivalsList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(yearlyFestivalsProvider((year, includeMonthly)));
     final pureTe = mode == LanguageDisplayMode.telugu;
+    final pc = context.panchangamColors;
 
     return async.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => PanchangamSkeletonList(
+        itemCount: 6,
+        caption: pureTe
+            ? '$year పండుగలు & నిర్ణయ సమయాలు గణిస్తోంది...'
+            : 'Computing $year festivals & Nirnaya windows...',
+      ),
       error: (e, _) => Center(
         child: Text(
           pureTe ? 'పండుగల గణనలో లోపం: $e' : 'Error computing festivals: $e',
@@ -333,14 +434,20 @@ class _FestivalsList extends ConsumerWidget {
             final dt = DateTime.parse(f.observanceDateIso);
             return Card(
               child: InkWell(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(PanchangamRadii.lg),
                 onTap: () => onTapDate(f.observanceDateIso),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _DateBadge(date: dt, accent: cs.primary, mode: mode),
+                      _DateBadge(
+                        date: dt,
+                        fg: cs.primary,
+                        bg: cs.primary.withValues(alpha: 0.13),
+                        border: cs.primary.withValues(alpha: 0.35),
+                        mode: mode,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -370,7 +477,8 @@ class _FestivalsList extends ConsumerWidget {
                                         : (pureTe
                                             ? 'ఆంధ్రప్రదేశ్'
                                             : 'Andhra Pradesh'),
-                                    color: PanchangamTheme.stateIndigo,
+                                    fg: pc.stateFg,
+                                    bg: pc.stateBg,
                                   ),
                               ],
                             ),
@@ -407,13 +515,19 @@ class _FestivalsList extends ConsumerWidget {
                                     ?.copyWith(
                                       color: cs.primary,
                                       fontWeight: FontWeight.w700,
+                                      fontFeatures:
+                                          PanchangamTypography.tabular,
                                     ),
                               ),
                             ],
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded, size: 18),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ],
                   ),
                 ),
@@ -445,13 +559,45 @@ class _HolidaysList extends ConsumerWidget {
   final ValueChanged<String> onTapDate;
   final ColorScheme cs;
 
+  /// Replaces internal engineering tracking notes (e.g. `(DEC-05)`) with
+  /// clean, state-accurate user-facing Gazette provenance copy.
+  static String _cleanNotificationSource(
+    String raw,
+    String? stateCode,
+    bool pureTe,
+  ) {
+    final lower = raw.toLowerCase();
+    if (lower.contains('dec-') || lower.contains('transcription')) {
+      final stateNameEn = switch (stateCode) {
+        'AP' => 'Andhra Pradesh',
+        'TG' => 'Telangana',
+        _ => 'Government',
+      };
+      final stateNameTe = switch (stateCode) {
+        'AP' => 'ఆంధ్రప్రదేశ్ ప్రభుత్వ',
+        'TG' => 'తెలంగాణ ప్రభుత్వ',
+        _ => 'ప్రభుత్వ',
+      };
+      return pureTe
+          ? '$stateNameTe గెజిట్ ధృవీకరణ పెండింగ్‌లో ఉంది'
+          : 'Awaiting official $stateNameEn Gazette confirmation';
+    }
+    return raw;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(yearlyHolidaysProvider(year));
     final pureTe = mode == LanguageDisplayMode.telugu;
+    final pc = context.panchangamColors;
 
     return async.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => PanchangamSkeletonList(
+        itemCount: 5,
+        caption: pureTe
+            ? '$year ప్రభుత్వ సెలవులు లోడ్ అవుతున్నాయి...'
+            : 'Loading $year government holidays...',
+      ),
       error: (e, _) => Center(
         child: Text(
           pureTe ? 'సెలవుల జాబితా లోడ్ కాలేదు: $e' : 'Error loading holidays: $e',
@@ -496,25 +642,39 @@ class _HolidaysList extends ConsumerWidget {
           itemBuilder: (context, idx) {
             final h = filtered[idx];
             final dt = DateTime.parse(h.holidayDateIso);
-            final accent = h.stateCode == null
-                ? PanchangamTheme.nationalGreen
-                : PanchangamTheme.stateIndigo;
+            final isNational = h.stateCode == null;
+            final badgeFg = isNational ? pc.nationalFg : pc.stateFg;
+            final badgeBg = isNational ? pc.nationalBg : pc.stateBg;
+            final badgeBorder = isNational ? pc.nationalBorder : pc.stateBorder;
+
             final scopeLabel = switch (h.stateCode) {
               'TG' => pureTe ? 'తెలంగాణ' : 'TG',
               'AP' => pureTe ? 'ఆంధ్రప్రదేశ్' : 'AP',
               _ => pureTe ? 'భారతదేశం' : 'INDIA',
             };
+            final isVerified = h.verificationStatus == 'VERIFIED_PRIMARY';
+            final sourceText = _cleanNotificationSource(
+              h.notificationSource,
+              h.stateCode,
+              pureTe,
+            );
 
             return Card(
               child: InkWell(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(PanchangamRadii.lg),
                 onTap: () => onTapDate(h.holidayDateIso),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _DateBadge(date: dt, accent: accent, mode: mode),
+                      _DateBadge(
+                        date: dt,
+                        fg: badgeFg,
+                        bg: badgeBg,
+                        border: badgeBorder,
+                        mode: mode,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -531,42 +691,45 @@ class _HolidaysList extends ConsumerWidget {
                                   .titleSmall
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 5),
                             Wrap(
                               spacing: 6,
                               runSpacing: 4,
                               children: [
                                 _BadgeChip(
                                   label: scopeLabel,
-                                  color: accent,
+                                  fg: badgeFg,
+                                  bg: badgeBg,
                                 ),
                                 _BadgeChip(
-                                  label: h.verificationStatus ==
-                                          'VERIFIED_PRIMARY'
+                                  label: isVerified
                                       ? (pureTe
                                           ? 'ధృవీకరించబడింది'
                                           : 'Verified Primary')
                                       : (pureTe
                                           ? 'గెజిట్ పెండింగ్'
                                           : 'Pending Gazette'),
-                                  color: h.verificationStatus ==
-                                          'VERIFIED_PRIMARY'
-                                      ? PanchangamTheme.auspiciousGreen
-                                      : PanchangamTheme.cautionAmber,
+                                  fg: isVerified
+                                      ? pc.auspiciousFg
+                                      : pc.cautionFg,
+                                  bg: isVerified
+                                      ? pc.auspiciousBg
+                                      : pc.cautionBg,
                                 ),
                                 if (h.isMoonSightingDependent)
                                   _BadgeChip(
                                     label: pureTe
                                         ? 'చంద్ర దర్శనం ఆధారం'
                                         : 'Moon Sighting',
-                                    color: Colors.purple,
+                                    fg: cs.tertiary,
+                                    bg: cs.tertiaryContainer,
                                   ),
                               ],
                             ),
-                            if (!pureTe) ...[
-                              const SizedBox(height: 4),
+                            if (!pureTe && sourceText.isNotEmpty) ...[
+                              const SizedBox(height: 5),
                               Text(
-                                h.notificationSource,
+                                sourceText,
                                 style: Theme.of(context)
                                     .textTheme
                                     .labelSmall
@@ -591,12 +754,16 @@ class _HolidaysList extends ConsumerWidget {
 class _DateBadge extends StatelessWidget {
   const _DateBadge({
     required this.date,
-    required this.accent,
+    required this.fg,
+    required this.bg,
+    required this.border,
     required this.mode,
   });
 
   final DateTime date;
-  final Color accent;
+  final Color fg;
+  final Color bg;
+  final Color border;
   final LanguageDisplayMode mode;
 
   @override
@@ -610,9 +777,9 @@ class _DateBadge extends StatelessWidget {
       width: 58,
       padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent.withValues(alpha: 0.35)),
+        color: bg,
+        borderRadius: BorderRadius.circular(PanchangamRadii.sm),
+        border: Border.all(color: border),
       ),
       child: Column(
         children: [
@@ -623,7 +790,7 @@ class _DateBadge extends StatelessWidget {
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
-              color: accent,
+              color: fg,
             ),
           ),
           Text(
@@ -631,8 +798,9 @@ class _DateBadge extends StatelessWidget {
             style: TextStyle(
               fontSize: 19,
               fontWeight: FontWeight.w900,
-              color: accent,
-              height: 1.12,
+              color: fg,
+              fontFeatures: PanchangamTypography.tabular,
+              height: 1.15,
             ),
           ),
           Text(
@@ -642,7 +810,7 @@ class _DateBadge extends StatelessWidget {
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              color: accent.withValues(alpha: 0.88),
+              color: fg.withValues(alpha: 0.88),
             ),
           ),
         ],
@@ -652,25 +820,30 @@ class _DateBadge extends StatelessWidget {
 }
 
 class _BadgeChip extends StatelessWidget {
-  const _BadgeChip({required this.label, required this.color});
+  const _BadgeChip({
+    required this.label,
+    required this.fg,
+    required this.bg,
+  });
 
   final String label;
-  final Color color;
+  final Color fg;
+  final Color bg;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.13),
-        borderRadius: BorderRadius.circular(8),
+        color: bg,
+        borderRadius: BorderRadius.circular(PanchangamRadii.xs),
       ),
       child: Text(
         label,
         style: TextStyle(
           fontSize: 10.5,
           fontWeight: FontWeight.w700,
-          color: color,
+          color: fg,
         ),
       ),
     );
