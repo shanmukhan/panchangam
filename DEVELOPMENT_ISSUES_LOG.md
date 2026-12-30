@@ -35,6 +35,7 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
 | **ISS-18** | Production UI Polish | WebApp Layout & Typography | MEDIUM | `RESOLVED` | Moved Location & Language into left `NavigationRail` on desktop/web, clubbed Calendar toolbar & Samvatsaram banner rows, highlighted weekday header blocks, and increased WebApp calendar/sidebar fonts |
 | **ISS-19** | Production Navigation | Browser / Android Back | HIGH | `RESOLVED` | Clicking Back after drilling into a Calendar date exited `/panchangam/` to `lahari.org`; added `MaterialApp.router` URL history (`#/calendar`, `#/day/YYYY-MM-DD`) + in-app Back pill |
 | **ISS-20** | Production UI Polish | Sky Arc, Grammar & Copy | MEDIUM | `RESOLVED` | Added Eastern-horizon North↔East↔South annual sunrise migration & 6-month travel direction diagram, corrected Telugu/English Masam compound grammar (`మార్గశిర మాసం`), and enabled global `SelectionArea` copy |
+| **ISS-21** | Mobile Gesture QA (Moto g52) | Back-Swipe / Calendar State | **HIGH** | `RESOLVED` | Left/right edge-swipe back from Calendar Date Detail triggered `HomePanchangamScreen` day-swipe (`previousDay`/`nextDay`) and lost Calendar scroll state; fixed via `EdgeSafeSwipeDetector` + real pushed `MaterialPage` route |
 
 ---
 
@@ -247,3 +248,17 @@ This dedicated log records **every technical, astronomical, packaging, UI, and d
   2. Added `fullMasaWithLabelTe` / `fullMasaWithLabelEn` on `TeluguCalendarInfo` (`lib/domain/entities/panchangam_entities.dart`) dropping trailing `ం`/`m` before `మాసం`/`Masam` (all 12 months + Adhika/Kshaya) and updated Hero + Calendar banner stems.
   3. Wrapped active pages (`lib/app/app.dart`) and `DebugInspectorScreen` in `SelectionArea` and restricted `HomePanchangamScreen` horizontal day-swipe `GestureDetector` to `PointerDeviceKind.touch` so mouse dragging cleanly selects and copies text.
 - **Regression Guard:** `SelectionArea`, `భాద్రపద మాసం` compound grammar, and Eastern-horizon North↔East↔South position & direction assertions in `test/widget_test.dart`.
+
+---
+
+### ISS-21 — Calendar Back-Navigation Edge-Swipe Mutated Selected Date & Lost Scroll Position
+- **Stage:** Real-Device Android QA on Moto g52 (`2026-12-30`)
+- **Symptom:** Opening a date from the monthly Calendar and performing an Android left-edge (or right-edge) horizontal back swipe returned to Calendar with a different/adjacent date automatically selected and reset the Calendar scroll position.
+- **Root Cause:**
+  1. `HomePanchangamScreen` wrapped its entire tree in an unbounded `GestureDetector(onHorizontalDragEnd: ...)` with no screen-edge exclusion zone and no route-transition guard; horizontal edge-back swipes triggered `previousDay()`/`nextDay()`, mutating shared `selectedDateProvider` and competing with iOS `CupertinoBackGestureDetector` in Flutter's Gesture Arena.
+  2. `_PanchangamRouterDelegate` only rendered a single `MaterialPage('panchangam_shell')`, swapping `activeTabProvider` in-place instead of pushing a genuine detail `MaterialPage`—unmounting `CalendarScreen`, discarding scroll offset, and disabling native `Navigator.pop()` / iOS edge-swipe back.
+- **Fix:**
+  1. Added `EdgeSafeHorizontalDragGestureRecognizer` & `EdgeSafeSwipeDetector` (`lib/core/widgets/edge_safe_swipe_detector.dart`) rejecting touches inside left/right platform system-gesture edge zones (`max(44dp, systemGestureInsets + 16dp)`) or during route transitions inside `isPointerAllowed` before entering Flutter's Gesture Arena.
+  2. Upgraded `_PanchangamRouterDelegate` (`lib/app/app.dart`) and `AppNavigationController` (`lib/features/panchangam/application/panchangam_providers.dart`) to keep `CalendarScreen` mounted on `activeTabProvider = 1` and push a dedicated `MaterialPage` (`PanchangamDateDetailPage`) synced via `onDidRemovePage` → `onDetailPagePopped()`.
+  3. Disabled horizontal day-swipe on pushed Detail routes (`HomePanchangamScreen(isPushedDetail: true)`), added edge-safe horizontal month swiping + `PageStorageKey` + active-route tap guards in `CalendarScreen`.
+- **Regression Guard:** `test/calendar_back_navigation_test.dart` (5 comprehensive widget/gesture tests covering Android edge-swipe, Android back button, `Navigator.pop()`, iOS interactive left-edge swipe, Calendar month swiping, repeated navigation, scroll preservation, and mid-transition stray taps).

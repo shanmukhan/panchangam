@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../calculation/data/telugu_master_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
+import '../../../core/widgets/edge_safe_swipe_detector.dart';
 import '../../../domain/entities/convention_registry.dart';
 import '../../../domain/entities/geo_location.dart';
 import '../../../domain/entities/panchangam_entities.dart';
@@ -57,7 +58,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
+  bool _isCalendarRouteActiveAndSettled() {
+    final route = ModalRoute.of(context);
+    if (route == null) return true;
+    if (!route.isCurrent) return false;
+    if (route.popGestureInProgress) return false;
+    final primary = route.animation;
+    if (primary != null && primary.status != AnimationStatus.completed) {
+      return false;
+    }
+    final secondary = route.secondaryAnimation;
+    if (secondary != null && secondary.status != AnimationStatus.dismissed) {
+      return false;
+    }
+    return true;
+  }
+
   void _openDay(DateTime date) {
+    // Prevent accidental date selection while a pushed route transition or
+    // platform back-swipe animation is in progress.
+    if (!_isCalendarRouteActiveAndSettled()) return;
     ref.read(appNavigationProvider.notifier).openDateDetail(date, fromTab: 1);
   }
 
@@ -233,17 +253,22 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         setState(() => _yearMode = false);
                       },
                     )
-                  : _MonthCalendarBody(
-                      year: viewYear,
-                      month: viewMonth,
-                      mode: mode,
-                      use24h: use24h,
-                      timezoneId: loc.timezoneId,
-                      selectedDate: selectedDate,
-                      padding: bodyPad,
-                      viewportWidth: w - bodyPad.horizontal,
-                      onTapDay: _openDay,
-                      cs: cs,
+                  : EdgeSafeSwipeDetector(
+                      enabled: !_yearMode,
+                      onSwipeLeft: () => _stepMonth(1),
+                      onSwipeRight: () => _stepMonth(-1),
+                      child: _MonthCalendarBody(
+                        year: viewYear,
+                        month: viewMonth,
+                        mode: mode,
+                        use24h: use24h,
+                        timezoneId: loc.timezoneId,
+                        selectedDate: selectedDate,
+                        padding: bodyPad,
+                        viewportWidth: w - bodyPad.horizontal,
+                        onTapDay: _openDay,
+                        cs: cs,
+                      ),
                     ),
             ),
           ],
@@ -368,6 +393,7 @@ class _MonthCalendarBody extends ConsumerWidget {
         );
 
         return ListView(
+          key: const PageStorageKey<String>('calendar_month_scroll'),
           padding: padding,
           children: [
             // Traditional Telugu Wall-Calendar Banner Header (single compact row on tablet/web!)

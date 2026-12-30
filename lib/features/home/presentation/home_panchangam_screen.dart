@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/app.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/panchangam_formatters.dart';
+import '../../../core/widgets/edge_safe_swipe_detector.dart';
 import '../../../core/widgets/telugu_language_glyph.dart';
 import '../../../domain/entities/convention_registry.dart';
 import '../../../domain/entities/geo_location.dart';
@@ -26,7 +26,19 @@ import '../../panchangam/presentation/widgets/celestial_widgets.dart';
 /// - 100% pure Telugu vocabulary in `LanguageDisplayMode.telugu` (`నేఁడు`,
 ///   `దినము`, `నుండి`, `+1ది`, `తె./ఉ./మ./సా./రా.`, Telugu `అ` glyph)
 class HomePanchangamScreen extends ConsumerStatefulWidget {
-  const HomePanchangamScreen({super.key});
+  const HomePanchangamScreen({
+    super.key,
+    this.isPushedDetail = false,
+    this.returnTab,
+  });
+
+  /// `true` when rendered inside a pushed [MaterialPage] route opened from
+  /// Calendar or Festivals. Disables horizontal day-swipe gestures so back
+  /// edge-swipes (Android & iOS) can never mutate the selected date.
+  final bool isPushedDetail;
+
+  /// Originating tab index (`1` = Calendar, `2` = Festivals) when pushed.
+  final int? returnTab;
 
   @override
   ConsumerState<HomePanchangamScreen> createState() =>
@@ -70,7 +82,7 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
     final location =
         ref.watch(activeLocationProvider).value ?? GeoLocation.hyderabad;
     final dailyAsync = ref.watch(dailyPanchangamProvider);
-    final returnTab = ref.watch(detailReturnTabProvider);
+    final returnTab = widget.returnTab ?? ref.watch(detailReturnTabProvider);
     final showTopLocationAndLanguage =
         MediaQuery.sizeOf(context).width < PanchangamAdaptiveShell.railBreakpoint;
 
@@ -79,19 +91,14 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
         selectedDate.month == now.month &&
         selectedDate.day == now.day;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      // Restrict horizontal day-swipe to touch screens so desktop/web mouse
-      // dragging cleanly selects and copies text via SelectionArea!
-      supportedDevices: const {PointerDeviceKind.touch},
-      onHorizontalDragEnd: (details) {
-        final v = details.primaryVelocity ?? 0;
-        if (v < -350) {
-          ref.read(selectedDateProvider.notifier).nextDay();
-        } else if (v > 350) {
-          ref.read(selectedDateProvider.notifier).previousDay();
-        }
-      },
+    return EdgeSafeSwipeDetector(
+      // Disable horizontal day-stepping swipe on pushed Calendar/Festival detail
+      // routes so Android & iOS back edge-swipes never mutate selectedDateProvider.
+      // On the root Today tab, center-screen swipes still step days while screen
+      // edge zones and route transitions are safely ignored.
+      enabled: !widget.isPushedDetail,
+      onSwipeLeft: () => ref.read(selectedDateProvider.notifier).nextDay(),
+      onSwipeRight: () => ref.read(selectedDateProvider.notifier).previousDay(),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final w = constraints.maxWidth;
@@ -113,8 +120,13 @@ class _HomePanchangamScreenState extends ConsumerState<HomePanchangamScreen> {
                 returnTab: returnTab,
                 onBackToOrigin: returnTab == null
                     ? null
-                    : () =>
-                        ref.read(appNavigationProvider.notifier).handleBack(),
+                    : () {
+                        if (widget.isPushedDetail) {
+                          Navigator.of(context).maybePop();
+                        } else {
+                          ref.read(appNavigationProvider.notifier).handleBack();
+                        }
+                      },
                 onPrev: () =>
                     ref.read(selectedDateProvider.notifier).previousDay(),
                 onNext: () => ref.read(selectedDateProvider.notifier).nextDay(),

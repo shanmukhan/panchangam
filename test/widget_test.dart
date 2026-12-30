@@ -70,7 +70,9 @@ void main() {
         break;
       }
     }
-    await tester.pump(const Duration(milliseconds: 300));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
   }
 
   testWidgets('Home renders Ugadi 2026 Telugu Panchangam, language cycle & date stepping',
@@ -240,10 +242,16 @@ void main() {
     expect(find.textContaining('పంచాంగ క్యాలెండర్'), findsOneWidget);
     expect(find.byKey(const Key('cal_day_2026_3_19')), findsOneWidget);
 
-    // Tap March 19 cell -> navigates back to Today tab
+    // Tap March 19 cell -> pushes dedicated Date Detail route with Back-to-Calendar
     await tester.tap(find.byKey(const Key('cal_day_2026_3_19')));
     await waitForAsyncRender(tester);
     expect(find.byKey(const Key('date_picker_pill')), findsOneWidget);
+    expect(find.byKey(const Key('detail_back_button')), findsOneWidget);
+
+    // Pop back to Calendar -> returns cleanly to Calendar with bottom NavigationBar
+    await tester.tap(find.byKey(const Key('detail_back_button')));
+    await waitForAsyncRender(tester);
+    expect(find.byKey(const Key('cal_day_2026_3_19')), findsOneWidget);
 
     // 2. Switch to Festivals tab & search Ugadi
     await tester.tap(find.text('Festivals'));

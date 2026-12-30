@@ -111,7 +111,12 @@ class AppNavHistoryEntry {
 }
 
 /// Centralized navigation controller keeping tabs, detail date drill-downs,
-/// browser History API (`#/...`), and Android hardware Back in lockstep.
+/// browser History API (`#/...`), iOS edge-swipe, and Android Back in lockstep.
+///
+/// When opening a date from Calendar (`fromTab: 1`) or Festivals (`fromTab: 2`),
+/// `activeTabProvider` stays on `fromTab` while `_PanchangamRouterDelegate`
+/// pushes a dedicated `MaterialPage` on top of the shell—keeping `CalendarScreen`
+/// mounted underneath with its exact month, selected date, and scroll position.
 class AppNavigationController extends Notifier<AppNavHistoryEntry> {
   @override
   AppNavHistoryEntry build() => const AppNavHistoryEntry(tab: 0);
@@ -139,13 +144,28 @@ class AppNavigationController extends Notifier<AppNavHistoryEntry> {
         '${normalized.month.toString().padLeft(2, '0')}-'
         '${normalized.day.toString().padLeft(2, '0')}';
     ref.read(selectedDateProvider.notifier).setDate(normalized);
-    ref.read(activeTabProvider.notifier).setTab(0);
+    // Preserve the originating tab (`activeTabProvider` stays on Calendar/Festivals)
+    // so the underlying screen stays mounted while the Detail MaterialPage is pushed.
+    ref.read(activeTabProvider.notifier).setTab(fromTab);
     ref.read(detailReturnTabProvider.notifier).setReturnTab(fromTab);
     state = AppNavHistoryEntry(
-      tab: 0,
+      tab: fromTab,
       detailDateIso: iso,
       fromTab: fromTab,
     );
+  }
+
+  /// Called by [Navigator.onDidRemovePage] whenever the pushed date detail page
+  /// is popped (via `Navigator.pop`, Android back gesture/button, iOS edge-swipe,
+  /// or the in-app Back button). Preserves [selectedDateProvider] and
+  /// [calendarViewMonthProvider] untouched.
+  void onDetailPagePopped() {
+    final cur = state;
+    if (cur.detailDateIso == null) return;
+    final backTab = cur.fromTab ?? cur.tab;
+    ref.read(activeTabProvider.notifier).setTab(backTab);
+    ref.read(detailReturnTabProvider.notifier).setReturnTab(null);
+    state = AppNavHistoryEntry(tab: backTab);
   }
 
   /// Returns `true` if handled internally (e.g. returning from Date Detail to
@@ -153,10 +173,7 @@ class AppNavigationController extends Notifier<AppNavHistoryEntry> {
   bool handleBack() {
     final cur = state;
     if (cur.detailDateIso != null && cur.fromTab != null) {
-      final backTab = cur.fromTab!;
-      ref.read(activeTabProvider.notifier).setTab(backTab);
-      ref.read(detailReturnTabProvider.notifier).setReturnTab(null);
-      state = AppNavHistoryEntry(tab: backTab);
+      onDetailPagePopped();
       return true;
     }
     if (cur.tab != 0) {
@@ -179,9 +196,14 @@ class AppNavigationController extends Notifier<AppNavHistoryEntry> {
           ref.read(selectedDateProvider.notifier).setDate(DateTime.utc(y, m, d));
         }
       }
-      ref.read(activeTabProvider.notifier).setTab(0);
+      final baseTab = entry.fromTab ?? 0;
+      ref.read(activeTabProvider.notifier).setTab(baseTab);
       ref.read(detailReturnTabProvider.notifier).setReturnTab(entry.fromTab);
-      state = entry;
+      state = AppNavHistoryEntry(
+        tab: baseTab,
+        detailDateIso: entry.detailDateIso,
+        fromTab: entry.fromTab,
+      );
       return;
     }
     ref.read(activeTabProvider.notifier).setTab(entry.tab);

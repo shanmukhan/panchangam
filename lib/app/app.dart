@@ -138,23 +138,40 @@ class _PanchangamRouterDelegate extends RouterDelegate<AppNavHistoryEntry>
   Future<bool> popRoute() async {
     final nav = navigatorKey.currentState;
     if (nav != null && nav.canPop()) {
-      nav.pop();
-      return true;
+      return nav.maybePop();
     }
     return _ref.read(appNavigationProvider.notifier).handleBack();
   }
 
   @override
   Widget build(BuildContext context) {
+    final navEntry = _ref.read(appNavigationProvider);
+    final showDetailPage =
+        navEntry.detailDateIso != null && navEntry.fromTab != null;
+
     return Navigator(
       key: navigatorKey,
-      pages: const [
-        MaterialPage<void>(
+      pages: [
+        const MaterialPage<void>(
           key: ValueKey('panchangam_shell'),
+          name: '/',
           child: PanchangamAdaptiveShell(),
         ),
+        if (showDetailPage)
+          MaterialPage<void>(
+            key: ValueKey('day_detail_${navEntry.fromTab}'),
+            name: navEntry.toLocation(),
+            child: PanchangamDateDetailPage(
+              returnTab: navEntry.fromTab!,
+            ),
+          ),
       ],
-      onDidRemovePage: (_) {},
+      onDidRemovePage: (Page<Object?> page) {
+        if (page.key is ValueKey<String> &&
+            (page.key! as ValueKey<String>).value.startsWith('day_detail_')) {
+          _ref.read(appNavigationProvider.notifier).onDetailPagePopped();
+        }
+      },
     );
   }
 
@@ -162,6 +179,265 @@ class _PanchangamRouterDelegate extends RouterDelegate<AppNavHistoryEntry>
   void dispose() {
     _sub.close();
     super.dispose();
+  }
+}
+
+/// Dedicated pushed [MaterialPage] route for viewing a specific date's detailed
+/// Panchangam drilled down from Calendar (`returnTab: 1`) or Festivals (`returnTab: 2`).
+///
+/// Being a genuine Navigator page ensures:
+/// - The underlying `CalendarScreen` stays mounted (preserving exact month,
+///   selected date, and scroll position).
+/// - Android system back gestures, Android back button, iOS interactive
+///   left-edge swipe back, and `Navigator.pop()` all work natively without
+///   forwarding touch events to the calendar underneath.
+class PanchangamDateDetailPage extends ConsumerWidget {
+  const PanchangamDateDetailPage({
+    super.key,
+    required this.returnTab,
+  });
+
+  final int returnTab;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(preferencesProvider).value;
+    final mode = prefs?.languageMode ?? LanguageDisplayMode.bilingual;
+    final location =
+        ref.watch(activeLocationProvider).value ?? GeoLocation.hyderabad;
+    final cs = Theme.of(context).colorScheme;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useRail =
+            constraints.maxWidth >= PanchangamAdaptiveShell.railBreakpoint;
+
+        final detailBody = SelectionArea(
+          child: HomePanchangamScreen(
+            isPushedDetail: true,
+            returnTab: returnTab,
+          ),
+        );
+
+        if (!useRail) {
+          return Scaffold(
+            body: SafeArea(
+              child: detailBody,
+            ),
+          );
+        }
+
+        final labels = [
+          mode == LanguageDisplayMode.telugu ? 'నేఁడు' : 'Today',
+          mode == LanguageDisplayMode.telugu ? 'క్యాలెండర్' : 'Calendar',
+          mode == LanguageDisplayMode.telugu ? 'పండుగలు' : 'Festivals',
+          mode == LanguageDisplayMode.telugu ? 'సెట్టింగ్స్' : 'Settings',
+        ];
+        final langShort = switch (mode) {
+          LanguageDisplayMode.bilingual => 'తె+En',
+          LanguageDisplayMode.telugu => 'తెలుగు',
+          LanguageDisplayMode.english => 'EN',
+        };
+        final cityShort = PanchangamFormatters.primaryText(
+          location.cityNameTe,
+          location.cityNameEn,
+          mode,
+        );
+
+        return Scaffold(
+          body: SafeArea(
+            child: Row(
+              children: [
+                NavigationRail(
+                  minWidth: 82,
+                  selectedIndex: returnTab,
+                  onDestinationSelected: (index) {
+                    if (index == 0) {
+                      ref.read(selectedDateProvider.notifier).goToday();
+                    }
+                    ref.read(appNavigationProvider.notifier).selectTab(index);
+                  },
+                  labelType: NavigationRailLabelType.all,
+                  leading: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color:
+                                PanchangamTheme.kumkuma.withValues(alpha: 0.28),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/icon/app_icon.png',
+                          width: 46,
+                          height: 46,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => CircleAvatar(
+                            radius: 23,
+                            backgroundColor: cs.primary,
+                            foregroundColor: cs.onPrimary,
+                            child: const Text(
+                              'పం',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  destinations: [
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.wb_sunny_outlined),
+                      selectedIcon: const Icon(Icons.wb_sunny_rounded),
+                      label: Text(labels[0]),
+                    ),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      selectedIcon: const Icon(Icons.calendar_month_rounded),
+                      label: Text(labels[1]),
+                    ),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.celebration_outlined),
+                      selectedIcon: const Icon(Icons.celebration_rounded),
+                      label: Text(labels[2]),
+                    ),
+                    NavigationRailDestination(
+                      icon: const Icon(Icons.tune_outlined),
+                      selectedIcon: const Icon(Icons.tune_rounded),
+                      label: Text(labels[3]),
+                    ),
+                  ],
+                  trailing: Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 48,
+                              child: Divider(height: 16),
+                            ),
+                            Tooltip(
+                              message: mode == LanguageDisplayMode.telugu
+                                  ? 'ప్రాంతం మార్చండి: ${location.cityNameTe}'
+                                  : 'Change Location: ${location.cityNameEn}',
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => showLocationPickerSheet(context),
+                                child: Container(
+                                  width: 72,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: cs.surfaceContainerHighest
+                                        .withValues(alpha: 0.55),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: cs.outlineVariant
+                                          .withValues(alpha: 0.65),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.location_on_rounded,
+                                        size: 19,
+                                        color: cs.primary,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        cityShort,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: cs.onSurface,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Tooltip(
+                              message: mode == LanguageDisplayMode.telugu
+                                  ? 'భాష మార్చండి (తెలుగు / ఆంగ్లం / రెండూ)'
+                                  : 'Switch Language (Both / Telugu / EN)',
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => ref
+                                    .read(preferencesProvider.notifier)
+                                    .cycleLanguageMode(),
+                                child: Container(
+                                  width: 72,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: cs.primaryContainer
+                                        .withValues(alpha: 0.45),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: cs.primary.withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      TeluguLanguageGlyph(
+                                        size: 20,
+                                        color: cs.primary,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        langShort,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: cs.onSurface,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: detailBody),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 
